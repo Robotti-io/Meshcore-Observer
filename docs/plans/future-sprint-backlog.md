@@ -1,6 +1,6 @@
 # Future Sprint Backlog
 
-Items here are unscheduled investigation or implementation candidates for a future sprint. They are not part of the active v2.4.0 release unless explicitly added to its plan.
+Items here are unscheduled investigation or implementation candidates for a future sprint. Release assignment and completion are stated per item; OBS-02 was subsequently included and implemented in v2.5.0.
 
 ## OBS-01 — Investigate noisy handling of MeshCore frame code 142
 
@@ -8,7 +8,7 @@ Items here are unscheduled investigation or implementation candidates for a futu
 - **Status:** Unscheduled
 - **Observed behavior:** The observer periodically prints `unhandled frame: code=142` while running. The operator has also seen this during prior day-long runs and believes these are control packets sent across the mesh. During the v2.4.0 soak so far, packet capture and MQTT delivery continued normally when the message appeared.
 - **Evidence and likely cause:**
-  - The project depends on `@liamcottle/meshcore.js` (`package.json` allows `^1.15.0`; `package-lock.json` currently resolves `1.15.0`).
+  - The original investigation inspected `@liamcottle/meshcore.js` 1.15.0. As of the 2026-11-30 branch review, package/lock/installed version is 1.15.1 (`^1.15.1` declared); the old dispatcher findings below must be rechecked against that artifact before remediation.
   - In that installed dependency, `src/connection/connection.js`, `Connection.onFrameReceived()`, reads the first byte and dispatches recognized response and push codes. Its fallback logs `unhandled frame: code=${responseCode}` and the complete frame with `console.log`.
   - The dependency's `src/constants.js` defines push codes only through `0x8C` (`BinaryResponse`); it does not define or dispatch `0x8E`. Decimal 142 is `0x8E`, so a frame beginning with that code reaches the fallback. The failure is an unsupported notification in the dependency's dispatcher, not evidence that the incoming frame is malformed.
   - The upstream [MeshCore Companion Radio Protocol](https://github.com/meshcore-dev/MeshCore/wiki/Companion-Radio-Protocol) defines `PUSH_CODE_CONTROL_DATA` as `0x8E`, emitted when a CONTROL packet is received. Its documented frame includes SNR, RSSI, path length, and payload. Thus the observed code is expected control-data notification traffic.
@@ -25,9 +25,9 @@ Items here are unscheduled investigation or implementation candidates for a futu
 ## OBS-02 — Repeater region discovery for CoreScope
 
 - **Type:** Feature request
-- **Status:** Unscheduled / release unassigned
+- **Status:** Included in v2.5.0 under Pillar 1 by human direction on 2026-10-07; #30–#32 implementation is present in `qcc_prep`. #37 retains final RF/soak and exact downstream ingestion proof. See [current branch status](v2.5.0/branch-status.md).
 - **Feature document:** [Repeater Region Discovery for CoreScope](feat-repeater_region_discovery.md)
 - **Goal:** Query recently direct-heard repeaters for their declared flood-allowed regions, persist successful answers, and publish CoreScope-compatible `meshcore/client/{PUBLIC_KEY}/regions` objects.
 - **Initial scope:** Opt-in anonymous zero-hop queries, conservative scheduling through existing radio coordination, strict validation, and persisted answer freshness. This is independent of the gessaman firmware's built-in observer `/neighbors` report.
 - **Planning dependencies:** Confirm firmware/library support, direct-routing and contact-state handling, remote-request ownership, storage representation, and per-broker publication permissions.
-- **Approval scope:** Backlog documentation only; implementation and protected-boundary changes need separate approval. Not assigned to the v2.5.0 telemetry work by this entry.
+- **Approval scope:** This was originally an unassigned backlog request; later inclusion and issue-local implementation approvals are recorded in the linked Pillar 1 plans. This reconciliation adds no implementation or operational approval.

@@ -1,6 +1,10 @@
 # v2.5.0 epic register
 
-Created: 2026-10-07. Updated: 2026-10-26. Pillar 1 has fifteen completed children and active closeout #37; its epic #18 remains open pending the recorded gates. See [current evidence and next-pillar handoff](../../pillar-1-closeout.md). The next main pillar is Enhanced Bots (#20), starting with research #52 and decisions #53.
+> **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)
+> for `qcc_prep` at `647ffb7` supersedes older current-state summaries below.
+> Dated delivery, approval and live observations remain historical evidence.
+
+Created: 2026-10-07. Updated: 2026-11-30. Pillar 1 has fifteen delivered children and incomplete closeout #37. Pillar 3 has delivered research/decisions and identity/targeting/lifecycle/suppression/scope policy (#52–#58); scoped-send validation, durable private delivery, ACKs, topology research and complete reporting/integration remain. All 17 setup children remain pending; UI has partial dashboard foundations. See the [62-child branch assessment](branch-status.md) for evidence, regressions and remaining release gates. GitHub issue/project state was not rechecked.
 
 **Issue labels:** [v2.5.0 conventions and verified mapping](issue-label-guide.md) for all four epics and 62 children.
 
@@ -25,6 +29,6 @@ Pillar 1's OBS-02 work can establish conservative zero-hop active discovery befo
 
 ## Next stage
 
-All four breakdowns are captured: [Pillar 1 — 16 issues](pillar-1-child-issues.md), [Pillar 2 — 17 issues](pillar-2-child-issues.md), [Pillar 3 — 14 issues](pillar-3-child-issues.md), and [Pillar 4 — 15 issues](pillar-4-child-issues.md). Begin scoped research/decision planning and the early shared UI foundation, then approve one implementation plan at a time. OBS-02 retains dedicated persistence, direct-heard querying, and publication issues. Consumers link to shared owning issues rather than duplicating them.
+All four breakdowns are captured: [Pillar 1 — 16 issues](pillar-1-child-issues.md), [Pillar 2 — 17 issues](pillar-2-child-issues.md), [Pillar 3 — 14 issues](pillar-3-child-issues.md), and [Pillar 4 — 15 issues](pillar-4-child-issues.md). Continue the incomplete scoped bot/private-delivery work, resolve setup/design decisions and finish the early shared UI foundation, approving one implementation plan at a time. OBS-02 retains dedicated persistence, direct-heard querying, and publication issues. Consumers link to shared owning issues rather than duplicating them.
 
-The source requests and local records are maintained in the local `release-v_2_5_0` branch. At epic creation time, that branch and the feature documents were not published on GitHub, so the issues reference repository paths and include self-contained scope/acceptance details. Add permanent source links when those documents are published. #36's implementation and handoff evidence are recorded in `pillar-1-issues/p1-15.md`; #37 remains the owner of manual browser, representative-load, and live RF validation.
+The source requests and local records are present in the reviewed `qcc_prep` branch, which contains the release branch plus five commits. At epic creation time, that branch and the feature documents were not published on GitHub, so the issues reference repository paths and include self-contained scope/acceptance details. Add permanent source links when those documents are published. #36's implementation and handoff evidence are recorded in `pillar-1-issues/p1-15.md`; #37 remains the owner of manual browser, representative-load, and live RF validation.

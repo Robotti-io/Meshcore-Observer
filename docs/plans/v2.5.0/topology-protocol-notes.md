@@ -1,5 +1,9 @@
 # Passive topology protocol subset for #27
 
+> **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)
+> for `qcc_prep` at `647ffb7` supersedes older current-state summaries below.
+> Dated delivery, approval and live observations remain historical evidence.
+
 Reviewed 2026-10-08. Owning research: [#22](https://github.com/Robotti-io/Meshcore-Observer/issues/22). Consuming plan: [#27](pillar-1-issues/p1-06.md#implementation-plan), now approved and implemented locally with passing parser/storage/collector/query/retention/offline fixtures. This is the passive header-path subset, not the complete telemetry/regions/authentication/contact capability assessment.
 
 ## Verified references and local baseline

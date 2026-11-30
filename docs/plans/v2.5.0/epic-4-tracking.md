@@ -1,5 +1,11 @@
 # [Epic][v2.5.0] Pillar 4: UI/UX Refinement & Robotti Design-System Alignment
 
+**2026-11-30 assessment:** No Pillar 4 child has evidence of full pillar-specific acceptance. Existing reporting UI supplies partial tokens, navigation, tables/charts, data states, focus, responsive and reduced-motion foundations. Canonical design/asset decisions, shared setup patterns, offline core charts and integrated validation/guidance remain. See the [per-child assessment](branch-status.md#pillar-4-child-assessment).
+
+> **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)
+> for `qcc_prep` at `647ffb7` supersedes older current-state summaries below.
+> Dated delivery, approval and live observations remain historical evidence.
+
 **GitHub epic:** [#21](https://github.com/Robotti-io/Meshcore-Observer/issues/21)
 
 ## Operator outcome
@@ -11,7 +17,7 @@ Present increasingly rich mesh, bot, runtime, and setup information clearly and 
 - `docs/plans/v2.5.0/feat-ui_ux_refinement_and_design_alignment.md`
 - `docs/plans/v2.5.0/review-pillars-and-sequencing.md`
 
-Source requests currently live in the local `release-v_2_5_0` working branch; permanent source links should be added when those documents are published.
+Source requests are present in the reviewed `qcc_prep` branch. Remote publication and issue/project state were not reverified in this review.
 
 Own shared visual/interaction patterns and complete-product usability. Preserve existing functionality and the lightweight frontend. Observer chart/table conventions are product extensions; they do not redefine canonical Robotti brand standards.
 
@@ -70,7 +76,7 @@ Split delivery: shared tokens/components/accessibility conventions start early; 
 
 ## Planning status and approval boundaries
 
-This is a v2.5.0 parent tracking epic. Its 15 child issues are captured and linked; implementation planning remains pending. Issue capture does not indicate implementation progress.
+This parent remains incomplete. Its 15 children have partial dashboard foundations or outstanding research/acceptance as recorded in the branch assessment. No complete design-system, setup-integration or cross-product UI acceptance is claimed.
 
 Implement one approved child task at a time. Follow AGENTS.md: JavaScript ES modules, centralized strict AJV schemas, centralized configuration and structured logging, existing seams, and always-on MetricsStore ownership. Concrete authentication, storage, public API/MQTT, dependency, logging-contract, CSP, and deployment changes need explicit approval in the applicable implementation plan.
 

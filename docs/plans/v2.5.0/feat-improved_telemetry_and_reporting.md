@@ -1,5 +1,11 @@
 # Feature: Improved Telemetry & Reporting
 
+**Current branch — 2026-11-30:** P1-01–P1-15 deliverables are present in `qcc_prep`; P1-16/#37 remains incomplete. Latest regression failures and v27 upgrade/recovery, operational soak, representative browser/performance and exact downstream CoreScope provenance are release gates. Earlier October runtime/configuration observations below are historical; no live state was inspected in this review.
+
+> **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)
+> for `qcc_prep` at `647ffb7` supersedes older current-state summaries below.
+> Dated delivery, approval and live observations remain historical evidence.
+
 **Implementation follow-up — 2026-10-29:** The telemetry plan now uses
 directional neighbour evidence for inside-out trace prioritization. Fresh,
 complete reports classify listed strong neighbours as primary candidates,

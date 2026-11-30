@@ -1,5 +1,11 @@
 # Pillar 2 child-issue register
 
+**2026-11-30 assessment:** All 17 scoped setup deliverables remain pending. Existing central configuration validation and Scheduled Task scripts are prerequisites; no setup/doctor script, wizard/admin API, candidate activation/recovery or guided platform installer is implemented. See the [branch assessment](branch-status.md#pillar-2-child-assessment).
+
+> **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)
+> for `qcc_prep` at `647ffb7` supersedes older current-state summaries below.
+> Dated delivery, approval and live observations remain historical evidence.
+
 Captured: 2026-10-07. Parent: [epic #19](https://github.com/Robotti-io/Meshcore-Observer/issues/19). Status: 17 child issues captured and linked; implementation planning pending.
 
 Each issue includes scope, explicit dependencies, acceptance criteria, validation expectations, existing seams, source requirements, and approval decisions. All carry the release/owning-pillar labels and appropriate work-type/configuration/security/documentation labels from the [label guide](issue-label-guide.md).
@@ -32,6 +38,6 @@ Dependencies link specific owning issues rather than duplicating their work. Pub
 
 ## Sources and approval scope
 
-Sources: [Pillar 2 feature request](feat-simplified_setup.md), [sequencing review](review-pillars-and-sequencing.md), and [epic register](epics.md). Source files/local records remain in the unpublished release branch; GitHub issues contain self-contained scope and acceptance details.
+Sources: [Pillar 2 feature request](feat-simplified_setup.md), [sequencing review](review-pillars-and-sequencing.md), and [epic register](epics.md). Source files/local records are present in the reviewed `qcc_prep` branch. GitHub issue/project state and source publication were not reverified.
 
 Prepare and approve one child implementation plan at a time. Concrete authentication, storage, public API/MQTT, dependencies, logging contracts, CSP, and deployment changes require explicit approval. No runtime/service/radio/broker operation was performed during issue capture; verification consists of published issue/label/dependency/parent metadata and documentation checks.

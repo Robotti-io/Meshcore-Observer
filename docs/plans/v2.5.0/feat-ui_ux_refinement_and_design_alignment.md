@@ -1,5 +1,11 @@
 # Feature: UI/UX Refinement & Robotti Design-System Alignment
 
+**2026-11-30 assessment:** No Pillar 4 child has evidence of full pillar-specific acceptance. Existing reporting UI supplies partial tokens, navigation, tables/charts, data states, focus, responsive and reduced-motion foundations. Canonical design/asset decisions, shared setup patterns, offline core charts and integrated validation/guidance remain. See the [per-child assessment](branch-status.md#pillar-4-child-assessment).
+
+> **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)
+> for `qcc_prep` at `647ffb7` supersedes older current-state summaries below.
+> Dated delivery, approval and live observations remain historical evidence.
+
 **GitHub epic:** [#21](https://github.com/Robotti-io/Meshcore-Observer/issues/21)
 
 **Child issue register:** [Pillar 4 breakdown — 15 issues](pillar-4-child-issues.md), captured on 2026-10-07; implementation planning pending.

@@ -1,8 +1,12 @@
 # Pillar 3 child-issue register
 
-**2026-10-26 handoff:** Pillar 3 is next in the agreed Pillar 1 → Pillar 3 → Pillar 2 → Pillar 4 sequence. #52 is the first ready research task (#22 is complete), then #53 decisions, followed by #54/#55 identity/targeting and #56 lifecycle foundations. Pillar 1 final validation #37 remains open; no bot implementation or live scoped send is claimed by this handoff. [Closeout evidence](../../pillar-1-closeout.md).
+> **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)
+> for `qcc_prep` at `647ffb7` supersedes older current-state summaries below.
+> Dated delivery, approval and live observations remain historical evidence.
 
-Captured: 2026-10-07. Parent: [epic #20](https://github.com/Robotti-io/Meshcore-Observer/issues/20). Status: 14 child issues captured and linked; implementation planning pending.
+**2026-11-30 reconciliation:** P3-01–P3-07 are delivered in this branch; P3-08–P3-10 and P3-13 are partial. Private destination ACK production (P3-11), the topology decision (P3-12) and integrated acceptance (P3-14) remain incomplete. Persistent-scope tests and QCC private-routing differences need reconciliation. See the [per-child evidence and remaining work](branch-status.md#pillar-3-child-assessment). Pillar 1 final validation #37 also remains incomplete.
+
+Captured: 2026-10-07. Parent: [epic #20](https://github.com/Robotti-io/Meshcore-Observer/issues/20). Status: 14 children assessed against `qcc_prep`; seven delivered, four partial, three incomplete/pending. GitHub state unverified.
 
 Each issue includes scope, explicit dependencies, acceptance criteria, validation expectations, existing seams, source requirements, and approval decisions. All carry the release/owning-pillar labels and appropriate work-type/configuration/security/documentation labels from the [label guide](issue-label-guide.md).
 
@@ -25,12 +29,12 @@ Each issue includes scope, explicit dependencies, acceptance criteria, validatio
 
 ## Recommended progression and ownership
 
-Start with P3-01 bot-specific capability research and P3-02 policy/lifecycle decisions. Reuse Pillar 1 protocol/reporting/remote-request foundations. Targeting, suppression, scoped delivery, and private/ACK work proceed through their explicit dependencies; topology assistance remains a research decision rather than an assumed route.
+P3-01 research and P3-02 decisions are delivered. Continue with P3-08 scope regressions and P3-09/P3-10 durable private intake/delivery, then P3-11 ACK correlation; complete P3-12 research and P3-13 reporting before P3-14 acceptance. Reuse Pillar 1 protocol/reporting/remote-request foundations. Targeting, suppression, scoped delivery, and private/ACK work proceed through their explicit dependencies; topology assistance remains a research decision rather than an assumed route.
 
 Dependencies link specific owning issues rather than duplicating their work. Publication/issue-number order is not a requirement to implement features sequentially. Independent planning can use approved interfaces; final integration and validation must satisfy the listed dependencies.
 
 ## Sources and approval scope
 
-Sources: [Pillar 3 feature request](feat-enhanced_bots.md), [sequencing review](review-pillars-and-sequencing.md), and [epic register](epics.md). Source files/local records remain in the unpublished release branch; GitHub issues contain self-contained scope and acceptance details.
+Sources: [Pillar 3 feature request](feat-enhanced_bots.md), [sequencing review](review-pillars-and-sequencing.md), and [epic register](epics.md). Source files/local records are present in the reviewed `qcc_prep` branch. GitHub issue/project state and source publication were not reverified.
 
 Prepare and approve one child implementation plan at a time. Concrete authentication, storage, public API/MQTT, dependencies, logging contracts, CSP, and deployment changes require explicit approval. No runtime/service/radio/broker operation was performed during issue capture; verification consists of published issue/label/dependency/parent metadata and documentation checks.

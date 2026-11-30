@@ -1,8 +1,12 @@
 # v2.5.0 pillar review and recommended sequencing
 
+> **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)
+> for `qcc_prep` at `647ffb7` supersedes older current-state summaries below.
+> Dated delivery, approval and live observations remain historical evidence.
+
 Reviewed: 2026-10-07. Status: sequencing recommendation for discussion, not an approved implementation plan. OBS-02 release inclusion was explicitly approved on 2026-10-07.
 
-Tracking update: [all four epics and 62 child issues](epics.md) are captured on GitHub. The issue registers record concrete dependencies; implementation planning is complete for the delivered backend wave and #35's focused reporting API slice, while #36 dashboard integration is complete locally and #37 integrated validation remains.
+Tracking update — 2026-11-30: all [62 children](branch-status.md) are assessed against `qcc_prep` at `647ffb7`. P1-01–P1-15 and P3-01–P3-07 deliverables are present; P1-16, the rest of Pillar 3, setup and final UI acceptance remain incomplete. The proposed 1 → 3 → 2 → 4 sequence is still useful; research #52/#53 is already delivered. GitHub issue/project state was not rechecked.
 
 ## Sources and scope
 
@@ -13,7 +17,7 @@ Tracking update: [all four epics and 62 child issues](epics.md) are captured on 
 - [MeshCore.js PR #44: anonymous repeater region discovery](https://github.com/meshcore-dev/meshcore.js/pull/44)
 - [OBS-02: Repeater Region Discovery for CoreScope](../feat-repeater_region_discovery.md), included in v2.5.0 under Pillar 1 by explicit human direction on 2026-10-07.
 
-This review also inspected the existing configuration, node registry, SQLite store, sampler, bot reply queue, radio command queue, airtime coordinator, and dashboard integration seams. The installed MeshCore.js version is 1.15.0; the Observer package version is 2.4.0. No application changes or hardware checks were performed.
+This review also inspected the existing configuration, node registry, SQLite store, sampler, bot reply queue, radio command queue, airtime coordinator, and dashboard integration seams. The original review used MeshCore.js 1.15.0 and Observer 2.4.0. The 2026-11-30 installed/locked SDK is 1.15.1; Observer remains 2.4.0. No application changes or hardware checks were performed in this documentation reconciliation.
 
 ## Recommendation
 

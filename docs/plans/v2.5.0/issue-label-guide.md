@@ -1,5 +1,9 @@
 # v2.5.0 issue label guide
 
+> **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)
+> for `qcc_prep` at `647ffb7` supersedes older current-state summaries below.
+> Dated delivery, approval and live observations remain historical evidence.
+
 Reviewed/applied: 2026-10-07. Scope: the four epics (#18–#21) and all 62 children (#22–#83).
 
 ## Label conventions

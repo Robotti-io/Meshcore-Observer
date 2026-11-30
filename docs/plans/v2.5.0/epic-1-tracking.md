@@ -1,5 +1,11 @@
 # [Epic][v2.5.0] Pillar 1: Improved Telemetry & Reporting
 
+**Current branch — 2026-11-30:** P1-01–P1-15 deliverables are present in `qcc_prep`; P1-16/#37 remains incomplete. Latest regression failures and v27 upgrade/recovery, operational soak, representative browser/performance and exact downstream CoreScope provenance are release gates. Earlier October runtime/configuration observations below are historical; no live state was inspected in this review.
+
+> **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)
+> for `qcc_prep` at `647ffb7` supersedes older current-state summaries below.
+> Dated delivery, approval and live observations remain historical evidence.
+
 **Latest follow-up — target exchanges:** Prompt trace/login/collection and
 post-exchange network cooldown are implemented locally at the operator's
 request. Collection waits are longer, while saved retry limits and guest proof
@@ -19,7 +25,7 @@ awaits rollout and a complete new soak; #37/#18 remain open. See the
 
 **GitHub epic:** [#18](https://github.com/Robotti-io/Meshcore-Observer/issues/18)
 
-**Stage:** Feature implementation complete; final validation #37 in progress. Fifteen children are closed. See the [2026-10-26 closeout report](../../pillar-1-closeout.md) for current tests, live evidence and remaining gates.
+**Stage:** Fifteen scoped deliverables present; final validation #37 remains incomplete. See [current branch tests and remaining gates](branch-status.md), with dated live evidence preserved in the [closeout report](../../pillar-1-closeout.md). GitHub closure/project states are historical, not reverified.
 Research records versioned capabilities and deployment limits. #29 delivers the validated shared internal seam with configurable limits, bounded ACK recovery, priority and idle lifecycle; the coordinator itself schedules no polls. #31 supplies the opt-in discovery producer; public reporting/dashboard, publication and telemetry remain in their owning issues.
 
 ## Operator outcome
@@ -32,7 +38,7 @@ Provide a durable operational picture of nearby repeaters, verified node activit
 - **OBS-02 is included in v2.5.0 under this epic by explicit human direction on 2026-10-07:** `docs/plans/feat-repeater_region_discovery.md`.
 - Sequencing review: `docs/plans/v2.5.0/review-pillars-and-sequencing.md`.
 
-Source requests currently live in the local `release-v_2_5_0` working branch; permanent source links should be added when those documents are published.
+Source requests are present in the reviewed `qcc_prep` branch. Remote publication and issue/project state were not reverified in this review.
 
 Own reusable observation/persistence, reporting semantics, and shared remote-request coordination. OBS-02 includes opt-in discovery of declared regions from recently direct-heard verified repeaters, durable answers, and CoreScope-compatible MQTT publication. Anonymous discovery stays independent of telemetry credentials and has a narrower zero-hop eligibility rule than routed telemetry.
 

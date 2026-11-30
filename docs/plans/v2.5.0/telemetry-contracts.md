@@ -1,5 +1,9 @@
 # Telemetry contracts, decoding, owned storage and reads — #33 T1–T5
 
+> **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)
+> for `qcc_prep` at `647ffb7` supersedes older current-state summaries below.
+> Dated delivery, approval and live observations remain historical evidence.
+
 These internal contracts define the inputs to the pure decoders and owned
 telemetry store. T1 supplies contracts/configuration, T2 the pure parsers, and
 T3 migration 16 and owned writes/retention, T4 bounded internal reads, and T5

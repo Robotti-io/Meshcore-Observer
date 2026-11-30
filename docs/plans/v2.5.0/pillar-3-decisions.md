@@ -1,9 +1,19 @@
 # Pillar 3 policy decisions — P3-02 / #53
 
+## Later implementation direction and unresolved differences — 2026-11-30
+
+The accepted 2026-11-01 policy below is retained as its decision record. Later operator direction on 2026-11-18 supersedes post-send scope restoration: accepted channel scope persists until the next sender sets a region or clears to device default. Align the older worked examples and implementation gates with that direction during #59; current tests still expect restoration.
+
+QCC private delivery in `DirectMessageBot` additionally resets contact paths to force private flood sends and bypasses durable ReplyQueue/AirtimeCoordinator admission. That differs from the general preserve-contact-route and durable delivery policies below. Resolve the intended exception or implementation adjustment through #60/#61; this review does not invent retrospective approval. ACK storage exists, but the private `SendConfirmed` producer remains absent (#62).
+
+> **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)
+> for `qcc_prep` at `647ffb7` supersedes older current-state summaries below.
+> Dated delivery, approval and live observations remain historical evidence.
+
 **Status:** Accepted by human review on 2026-11-01. Each implementation task remains subject to its own approval and the protected-boundary gates below.
 **Date:** 2026-11-01
 **Inputs:** [P3-01 capability assessment](p3-bot-capability-assessment.md),
-[P1-02 reporting decisions](pillar-1-decisions.md#settled-bot-reporting-decisions--2026-10-07),
+[P1-02 reporting decisions](pillar-1-decisions.md#bot-reporting--settled-on-2026-10-07),
 [Enhanced Bots feature request](feat-enhanced_bots.md), and P3-02/#53.
 
 This record turns the accepted feature scope into a small set of recommended

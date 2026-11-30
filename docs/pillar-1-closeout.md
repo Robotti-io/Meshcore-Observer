@@ -1,5 +1,7 @@
 # Pillar 1 closeout evidence — 2026-10-26
 
+> **2026-11-30 branch reconciliation:** The October operational evidence below is historical. [Current branch status](plans/v2.5.0/branch-status.md) reviews `qcc_prep` at `647ffb7`, installed SDK 1.15.1 and schema v27. Fifteen scoped Pillar 1 deliverables remain present, but current regressions, full-chain upgrade/recovery, latest soak/fault/browser/performance and exact CoreScope provenance remain incomplete. No current runtime/configuration or GitHub state was inspected or changed.
+
 ## Latest follow-up: bounded target exchanges
 
 The operator approved keeping trace, guest login and due collections together,

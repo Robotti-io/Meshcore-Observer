@@ -1,5 +1,11 @@
 # [Epic][v2.5.0] Pillar 2: Simplified Setup
 
+**2026-11-30 assessment:** All 17 scoped setup deliverables remain pending. Existing central configuration validation and Scheduled Task scripts are prerequisites; no setup/doctor script, wizard/admin API, candidate activation/recovery or guided platform installer is implemented. See the [branch assessment](branch-status.md#pillar-2-child-assessment).
+
+> **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)
+> for `qcc_prep` at `647ffb7` supersedes older current-state summaries below.
+> Dated delivery, approval and live observations remain historical evidence.
+
 **GitHub epic:** [#19](https://github.com/Robotti-io/Meshcore-Observer/issues/19)
 
 ## Operator outcome
@@ -11,7 +17,7 @@ Allow Windows and supported Linux/Raspberry Pi operators to install, configure, 
 - `docs/plans/v2.5.0/feat-simplified_setup.md`
 - `docs/plans/v2.5.0/review-pillars-and-sequencing.md`
 
-Source requests currently live in the local `release-v_2_5_0` working branch; permanent source links should be added when those documents are published.
+Source requests are present in the reviewed `qcc_prep` branch. Remote publication and issue/project state were not reverified in this review.
 
 Own installation, setup mode, configuration activation/recovery, and service lifecycle. Preserve the existing underlying configuration contracts, manual configuration support, fail-fast normal startup, and environment-driven container operation.
 

@@ -1,8 +1,12 @@
 # Feature: Enhanced Bots
 
+> **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)
+> for `qcc_prep` at `647ffb7` supersedes older current-state summaries below.
+> Dated delivery, approval and live observations remain historical evidence.
+
 **GitHub epic:** [#20](https://github.com/Robotti-io/Meshcore-Observer/issues/20)
 
-**Child issue register:** [Pillar 3 breakdown — 14 issues](pillar-3-child-issues.md), captured on 2026-10-07. The current branch adds the initial channel-bot region-scoping baseline described under Scope 4; broader per-command policy and delivery work remain in planning.
+**Child issue register:** [Pillar 3 — 14 issues](pillar-3-child-issues.md). Updated 2026-11-30: T1–T7 delivered; T8–T10 and T13 partial; T11/T12/T14 incomplete. See [branch evidence, policy differences and remaining work](branch-status.md#pillar-3-child-assessment).
 
 ## Summary
 
@@ -1242,6 +1246,25 @@ The implementation should achieve this while preserving the stable command-handl
 
 ## Implementation Plan
 
+### Current task status — 2026-11-30
+
+| Tasks | Branch status | Remaining work |
+| --- | --- | --- |
+| T1–T2 | Research delivered; decisions accepted 2026-11-01 | Verify current SDK/firmware capabilities and reconcile later policy differences. |
+| T3–T7 | Implemented | Preserve identity/targeting/lifecycle/suppression/scope invariants while restoring current regression checks. |
+| T8 | Partial | Align tests with persistent scope; validate all default-scope consumers, failure/recovery and hardware behavior. |
+| T9–T10 | Partial QCC implementation | Complete durable private queue/airtime policy and resolve contact-route reset versus preservation. |
+| T11 | Incomplete | Produce/correlate private destination ACKs, bounded deadlines and recovery evidence. |
+| T12 | Pending | Record the topology/private-routing research decision, including a supported no-integration outcome if appropriate. |
+| T13 | Partial | Extend channel diagnostics/internal lifecycle totals into the complete approved bot reporting contract. |
+| T14 | Incomplete | Green current regressions plus authorized integrated RF/recovery and final operator guidance. |
+
+This table describes branch deliverables, not GitHub issue closure. Detailed
+source/test evidence and remaining acceptance are in the
+[branch assessment](branch-status.md#pillar-3-child-assessment). The task
+definitions below retain the intended deliverables and dated implementation
+evidence; they do not independently establish current acceptance.
+
 ### 1. Feature Summary
 
 Pillar 3 extends the existing channel-bot and durable reply system with opt-in bot targeting, safe suppression of redundant pending replies, command-level delivery scope, and supported private command/reply delivery with destination ACK outcomes. Existing untagged channel commands remain compatible. No routing capability is assumed until verified against the installed MeshCore.js and supported Companion firmware.
@@ -1251,12 +1274,12 @@ This pillar-level plan covers the 14 scoped child issues. Each child remains a s
 ### 2. Relevant Existing Architecture
 
 - `src/bots/channel-bot.js` owns channel intake, handler matching, duplicate suppression, queue acceptance, response rendering, and channel transmission. Handler selection and response execution are separated through command handlers.
-- `src/bots/reply-queue.js` is one durable FIFO across all bots. It persists pending items and currently resolves them as `sent`, `failed`, or `expired`; it coordinates with the shared airtime coordinator.
+- `src/bots/reply-queue.js` provides the shared durable FIFO for channel bots. It persists accepted policy, claims `pending → dispatching` durably and separates sent/failed/expired/cancelled/suppressed/delivery-unknown outcomes and ACK storage; it coordinates with shared airtime. The QCC direct-message path currently bypasses this queue.
 - `src/bots/reply-dispatcher.js` dispatches persisted plain-data items to the configured bot instance.
 - `src/bots/schemas.js` and `src/bots/bots-config-loader.js` define and strictly validate bot/command configuration. Runtime environment configuration is centralized in `src/config/`.
-- `src/radio/radio-manager.js` serializes Companion commands through `CommandQueue`, exposes normalized radio events and device info, and can invalidate an unsafe connection generation. Its current events and identity exposure do not establish private-message or ACK support.
+- `src/radio/radio-manager.js` serializes Companion commands through `CommandQueue`, exposes normalized radio events and device info, and can invalidate an unsafe connection generation. It exposes current validated Companion identity and drains contact messages for direct bots. It has no application private destination-ACK correlation producer.
 - `src/bots/region-scope.js` derives and resolves channel region scopes. `ChannelBot` supports bot-level fixed/allowlisted region scope and mirrors recognized incoming scoped commands. A channel send leaves an accepted region active until the next channel send applies another region or clears to device default; private replies and scheduled flood adverts clear before their device-default transmissions.
-- `src/metrics/store.js` owns the always-on SQLite `bot_replies` lifecycle table and migrations. It has a region-scope field but not the broader targeting, suppression, private transport, attempt, or ACK lifecycle requested here.
+- `src/metrics/store.js` owns the always-on SQLite `bot_replies` lifecycle table and migrations. Migrations through v27 include delivery policy, attempts, suppression and separate ACK storage, QCC state and channel-send diagnostics. Durable generic private delivery and live ACK production remain incomplete.
 - Existing test seams are under `test/bots/`, `test/radio/`, and `test/metrics/`. Reporting seams are in `src/metrics/`, `src/web/`, and their tests.
 
 ### 3. Proposed Approach
@@ -1312,7 +1335,7 @@ This work stays in JavaScript ES modules, uses centralized strict AJV schemas fo
 - Specific changes: After policy decisions and explicit storage approval, extend validated reply data and `MetricsStore` migrations transactionally for approved context and distinct lifecycle states. Define legacy pending-row defaults and config-change behavior; preserve IDs, handler state, pending/history data, retention, and always-on store ownership.
 - Definition of done: A documented state-transition model and migration safely recover old and new pending items; enqueue, dispatch acceptance, destination ACK, timeout, suppression, expiry, and send failure remain distinguishable.
 - Expected tests / validation: Migration/reopen from existing schema versions, legacy rows, state validation, restart/config changes, and transition/idempotency tests; `npm test` and `npm run lint`.
-- Implementation record: Complete. MetricsStore schema v22 stores normalized delivery policy, dispatch attempts, outcome reason, and independent ACK state. Durable dispatch claims establish the `pending -> dispatching` boundary; startup recovers interrupted sends as `delivery-unknown` without replay. Legacy policy defaults, retained history/report semantics, migration rollback, validation, and restart behavior are covered by tests. At T5 completion, `npm test` passed (113 files / 1,586 tests); lint passed with generated `docs/working_docs` artifacts excluded. T6 suppression is now implemented separately; T7 policy resolution remains.
+- Implementation record: Complete. MetricsStore schema v22 stores normalized delivery policy, dispatch attempts, outcome reason, and independent ACK state. Durable dispatch claims establish the `pending -> dispatching` boundary; startup recovers interrupted sends as `delivery-unknown` without replay. Legacy policy defaults, retained history/report semantics, migration rollback, validation, and restart behavior are covered by tests. At T5 completion, `npm test` passed (113 files / 1,586 tests); lint passed with generated `docs/working_docs` artifacts excluded. T6 suppression and T7 scope policy are also implemented; later private delivery/ACK/reporting and integrated validation remain.
 
 #### T6: P3-06 / #57 — Suppress only eligible uncommitted replies
 - Objective: Avoid redundant RF replies when handler-appropriate evidence shows the request is satisfied.
@@ -1396,15 +1419,17 @@ update; no live hardware validation was performed in this change.
 
 ### 7. Open Questions / Assumptions
 
-- P3-01/#52 remains open and queued next in the live tracker. This plan assumes it will produce primary-source capability evidence before feature implementation; it does not pre-answer protocol questions.
-- P3-02/#53 must decide identity ambiguity, name comparison, satisfactory response, commit boundary, persistence recovery, private metadata, transport inheritance, retry budgets, and explicit fallback before dependent schemas/state are implemented.
-- `package.json` declares `@liamcottle/meshcore.js` `^1.15.0`, while the Observer package is `2.4.0`. Confirm the runtime-resolved dependency and supported firmware during T1; no dependency upgrade is assumed.
-- Existing region-scope support is bot-level and channel-oriented. P3-07/#58 and P3-08/#59 remain open because per-command policy, verified restoration semantics, failure/recovery behavior, and authorized hardware validation are outstanding.
+- T1/P3-01 source research is delivered and T2/P3-02 policy was accepted on 2026-11-01. Remote tracker state was not verified in this review; later source/firmware changes still require current capability validation.
+- Accepted policy defines identity, satisfaction, commitment, recovery, privacy and retry/fallback. Reconcile the later persistent-scope direction and QCC route-reset/durable-delivery differences before claiming private/scoped acceptance.
+- `package.json` declares `@liamcottle/meshcore.js` `^1.15.1`; lockfile and installed package resolve 1.15.1, while Observer remains 2.4.0. Historical research used 1.15.0; current firmware/client acceptance remains unverified.
+- T7/P3-07 per-command scope/fallback is implemented and snapshotted. T8/P3-08 remains incomplete: tests still expect post-send restoration, while current code retains scope until the next sender replaces/clears it; mixed-consumer failure/recovery and hardware validation remain. Explicit unscoped mode fails closed.
 - Adding lifecycle fields/states requires explicit storage approval. Changing metrics HTTP/API shapes requires explicit public-API approval. Planning these changes does not authorize them.
 - P3-12 may conclude “no integration”; private delivery should use verified Companion contact routing independently of topology assistance.
 - P3-14 hardware/RF and runtime restart scenarios are operational work and require their separately authorized scope.
 
 ### 8. Suggested Execution Order
+
+The dependency order below is retained for context. T1–T7 are delivered; resume with incomplete T8–T11, T12/T13 and T14 as detailed in the [branch assessment](branch-status.md).
 
 1. **T1 / #52, then T2 / #53:** establish capability evidence and settle policy before adding configuration or durable state.
 2. **T3 / #54, then T4 / #55:** expose current identity, then add opt-in Unicode-aware matching with legacy defaults.

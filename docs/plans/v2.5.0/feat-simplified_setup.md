@@ -1,5 +1,11 @@
 # Feature: Simplified Setup
 
+**2026-11-30 assessment:** All 17 scoped setup deliverables remain pending. Existing central configuration validation and Scheduled Task scripts are prerequisites; no setup/doctor script, wizard/admin API, candidate activation/recovery or guided platform installer is implemented. See the [branch assessment](branch-status.md#pillar-2-child-assessment).
+
+> **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)
+> for `qcc_prep` at `647ffb7` supersedes older current-state summaries below.
+> Dated delivery, approval and live observations remain historical evidence.
+
 **GitHub epic:** [#19](https://github.com/Robotti-io/Meshcore-Observer/issues/19)
 
 **Child issue register:** [Pillar 2 breakdown — 17 issues](pillar-2-child-issues.md), captured on 2026-10-07; implementation planning pending.

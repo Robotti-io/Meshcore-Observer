@@ -1,6 +1,12 @@
 # Pillar 4 child-issue register
 
-Captured: 2026-10-07. Parent: [epic #21](https://github.com/Robotti-io/Meshcore-Observer/issues/21). Status: 15 child issues captured and linked; implementation planning pending.
+**2026-11-30 assessment:** No Pillar 4 child has evidence of full pillar-specific acceptance. Existing reporting UI supplies partial tokens, navigation, tables/charts, data states, focus, responsive and reduced-motion foundations. Canonical design/asset decisions, shared setup patterns, offline core charts and integrated validation/guidance remain. See the [per-child assessment](branch-status.md#pillar-4-child-assessment).
+
+> **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)
+> for `qcc_prep` at `647ffb7` supersedes older current-state summaries below.
+> Dated delivery, approval and live observations remain historical evidence.
+
+Captured: 2026-10-07. Parent: [epic #21](https://github.com/Robotti-io/Meshcore-Observer/issues/21). Status: 15 children assessed; partial reporting-dashboard foundations exist, while full pillar-specific acceptance remains incomplete.
 
 Each issue includes scope, explicit dependencies, acceptance criteria, validation expectations, existing seams, source requirements, and approval decisions. All carry the release/owning-pillar labels and appropriate work-type/configuration/security/documentation labels from the [label guide](issue-label-guide.md).
 
@@ -30,6 +36,6 @@ Dependencies link specific owning issues rather than duplicating their work. Pub
 
 ## Sources and approval scope
 
-Sources: [Pillar 4 feature request](feat-ui_ux_refinement_and_design_alignment.md), [sequencing review](review-pillars-and-sequencing.md), and [epic register](epics.md). Source files/local records remain in the unpublished release branch; GitHub issues contain self-contained scope and acceptance details.
+Sources: [Pillar 4 feature request](feat-ui_ux_refinement_and_design_alignment.md), [sequencing review](review-pillars-and-sequencing.md), and [epic register](epics.md). Source files/local records are present in the reviewed `qcc_prep` branch. GitHub issue/project state and source publication were not reverified.
 
 Prepare and approve one child implementation plan at a time. Concrete authentication, storage, public API/MQTT, dependencies, logging contracts, CSP, and deployment changes require explicit approval. No runtime/service/radio/broker operation was performed during issue capture; verification consists of published issue/label/dependency/parent metadata and documentation checks.

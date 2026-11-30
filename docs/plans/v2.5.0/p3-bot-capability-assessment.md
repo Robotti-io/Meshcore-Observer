@@ -1,5 +1,13 @@
 # Pillar 3 bot capability assessment — P3-01 / #52
 
+## Current checkout delta — 2026-11-30
+
+The original source assessment below used SDK 1.15.0. The reviewed branch now declares/resolves/installs 1.15.1. It exposes validated current Companion identity and opt-in targeting, durable lifecycle/suppression/scope policy, and a QCC direct bot with contact intake/immediate private sends. Older statements that Observer private intake or identity validation is absent describe the research baseline only. No application private `SendConfirmed` consumer was found; ACK persistence is not ACK production. See [current evidence and limitations](branch-status.md#pillar-3-child-assessment). Current firmware/client verification remains release validation; this documentation pass performs no new upstream or live-device certification.
+
+> **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)
+> for `qcc_prep` at `647ffb7` supersedes older current-state summaries below.
+> Dated delivery, approval and live observations remain historical evidence.
+
 Research completed 2026-11-01 against this checkout's resolved
 `@liamcottle/meshcore.js` **1.15.0**, the existing Observer radio/bot seams,
 the library's matching upstream tag, and primary MeshCore Companion protocol

@@ -1,5 +1,11 @@
 # Pillar 1 implementation planning queue
 
+**Current branch — 2026-11-30:** P1-01–P1-15 deliverables are present in `qcc_prep`; P1-16/#37 remains incomplete. Latest regression failures and v27 upgrade/recovery, operational soak, representative browser/performance and exact downstream CoreScope provenance are release gates. Earlier October runtime/configuration observations below are historical; no live state was inspected in this review.
+
+> **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)
+> for `qcc_prep` at `647ffb7` supersedes older current-state summaries below.
+> Dated delivery, approval and live observations remain historical evidence.
+
 **Latest follow-up — target exchanges:** The approved trace/login/collection
 exchange is implemented locally. Roll out this newer source and the 90-second
 local response ceiling to port 3003, then validate prompt collection and
@@ -16,13 +22,13 @@ unchanged owner checks. Earlier baseline and startup evidence predates the pivot
 
 **Current closeout — 2026-10-26:** Fifteen of sixteen Pillar 1 children are complete (#22–#36). #37 is now active final validation; #18 remains open. The live telemetry and publishing/bot soaks are stable, and the all-time diagnostics defect has a focused repair. The operator enabled region publication on `okimesh1` and restarted port 3000 at 10:05:37 EDT. Broker acceptance of saved answer #2 is verified at 10:05:47 EDT; `okimesh2` remains opted out. Exact CoreScope reporter/target/original-time ingestion correlation is still pending. Final comparison/fault/browser evidence remains explicit. See the [current closeout report](../../pillar-1-closeout.md). Earlier dated notes below describe their original delivery point, not the present runtime.
 
-**Next closeout actions:** roll out neighbour-led polling to port 3003 and record a complete new soak cycle; correlate the broker-accepted region publication with downstream ingestion; finish comparable operational/fault/browser evidence; then close #37/#18. Pillar 3 begins with #52 research, followed by #53 decisions.
+**Next closeout actions:** restore green current regressions; validate an approved existing-database upgrade through v27 and the latest full operational soak; finish downstream publication provenance and comparable fault/browser/performance evidence. Pillar 3 research/decisions and T3–T7 are already delivered; continue its remaining private/ACK/reporting/scope-validation work. No live operation is authorized by this queue update.
 
-Updated: 2026-10-12. Parent: [#18](https://github.com/Robotti-io/Meshcore-Observer/issues/18).
+Historical queue baseline: 2026-10-12. Parent: [#18](https://github.com/Robotti-io/Meshcore-Observer/issues/18).
 
 The first backend wave and passive topology are complete. There are **zero prerequisite questions before drafting the next plan**. Run/resource/topology semantics are settled; the remaining high-level #23 discussions concern telemetry/region behavior. Concrete storage/configuration/API decisions are recorded in their owning plan and reviewed when picked up.
 
-## First planning wave
+## Historical first planning wave
 
 Five backend plans and #29 coordination are approved/implemented/user-pushed, with #22 research complete. #33 remains complete/user-pushed at 5e5c372; #34 T1–T5 are reviewed/user-pushed through f7527e4. Approved T6 is complete locally: 46 new real-entrypoint offline scenarios cover all three components, guest/route failures, capture/bot compatibility, stop/crash/unclean recovery, both terminal-save failures and closed-backup restore. All five #34 code/fixture criteria are met; 104 files / 1,373 tests pass in both full functional and CI coverage runs, with lint/diff and unchanged coverage/latency gates passing. The initial sandbox transform-file failure is disclosed in the issue evidence. #34 is completed/project Done with its progress label removed; T6 changes await human review/push. #35 reporting APIs were pushed in `43d912d` and the issue is closed after 104 files / 1,386 tests passed. Polling stays default-off and no real credential/device/deployment is activated. #18 remains OPEN/In progress; #23 stays completed/Done. #36 T1–T5 are complete locally with dashboard integration and handoff evidence recorded; #37 retains manual browser, representative-load, and separately authorized device/RF/soak gates.
 

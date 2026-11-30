@@ -1,5 +1,9 @@
 # Remote repeater capability assessment — P1-01 / #22
 
+> **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)
+> for `qcc_prep` at `647ffb7` supersedes older current-state summaries below.
+> Dated delivery, approval and live observations remain historical evidence.
+
 Research completed 2026-10-09 against Observer `cae9a48de7b2dd052fcb2e3c64372396e3654c96`, migration 13. This is source research, not a deployed-device certification. No hardware query, RF transmission, contact edit, credential access, dependency upgrade or runtime change was performed. [Passive topology findings](topology-protocol-notes.md) remain part of this assessment.
 
 ## Version and deployment evidence
