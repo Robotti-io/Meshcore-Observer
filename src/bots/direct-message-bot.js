@@ -58,10 +58,6 @@ function normalizePublicKey(publicKey) {
   return Buffer.from(publicKey).toString('hex').toUpperCase();
 }
 
-function normalizeAnswer(answer) {
-  return answer.normalize('NFKC').trim().toLocaleLowerCase('en-US');
-}
-
 /** Handles first-contact welcomes and configured private commands for known Companion contacts. */
 export class DirectMessageBot {
   #radioManager;
@@ -69,35 +65,29 @@ export class DirectMessageBot {
   #logger;
   #store;
   #commandHandlers;
-  #announceChannelMessage;
   #commands;
-  #challenge;
   #now;
   #deduplicator;
   #contactsByPrefix = new Map();
-  #contactsByAdvertisedName = new Map();
   #advertisedNamesByPublicKey = new Map();
   #contactIndexGeneration = null;
   #contactIndexPromise = null;
   #lastUnresolvedContactRefreshAt = null;
   #welcomingContacts = new Set();
-  #challengingContacts = new Set();
   #ready = false;
   #repliesSent = 0;
   #onRadioConnected = null;
   #onRadioDisconnected = null;
   #onContactMessage = null;
 
-  constructor({ radioManager, botConfig, logger, store, commandHandlers, announceChannelMessage = () => false,
+  constructor({ radioManager, botConfig, logger, store, commandHandlers,
     now = () => Date.now(), deduplicator = new PacketDeduplicator() }) {
     this.#radioManager = radioManager;
     this.#botConfig = botConfig;
     this.#logger = logger;
     this.#store = store;
     this.#commandHandlers = commandHandlers;
-    this.#announceChannelMessage = announceChannelMessage;
     this.#commands = botConfig.commands;
-    this.#challenge = botConfig.challenge ?? null;
     this.#now = now;
     this.#deduplicator = deduplicator;
   }
@@ -117,7 +107,6 @@ export class DirectMessageBot {
       this.#ready = false;
       this.#contactIndexGeneration = null;
       this.#contactsByPrefix.clear();
-      this.#contactsByAdvertisedName.clear();
       this.#advertisedNamesByPublicKey.clear();
       this.#lastUnresolvedContactRefreshAt = null;
       this.#loadContactIndex(snapshot.generation).catch((error) => {
@@ -131,7 +120,6 @@ export class DirectMessageBot {
       this.#ready = false;
       this.#contactIndexGeneration = null;
       this.#contactsByPrefix.clear();
-      this.#contactsByAdvertisedName.clear();
       this.#advertisedNamesByPublicKey.clear();
       this.#lastUnresolvedContactRefreshAt = null;
     };
@@ -206,7 +194,6 @@ export class DirectMessageBot {
       }
 
       const byPrefix = new Map();
-      const byAdvertisedName = new Map();
       const namesByPublicKey = new Map();
       for (const { publicKeyHex, advertisedName } of normalizedContacts) {
         const prefix = publicKeyHex.slice(0, 12);
@@ -215,14 +202,10 @@ export class DirectMessageBot {
         byPrefix.set(prefix, matches);
         if (advertisedName) {
           namesByPublicKey.set(publicKeyHex, advertisedName);
-          const nameMatches = byAdvertisedName.get(advertisedName) ?? [];
-          nameMatches.push(publicKeyHex);
-          byAdvertisedName.set(advertisedName, nameMatches);
         }
       }
 
       this.#contactsByPrefix = byPrefix;
-      this.#contactsByAdvertisedName = byAdvertisedName;
       this.#advertisedNamesByPublicKey = namesByPublicKey;
       this.#contactIndexGeneration = generation;
       this.#ready = true;
@@ -235,24 +218,6 @@ export class DirectMessageBot {
     });
 
     return this.#contactIndexPromise;
-  }
-
-  /** Resolves a channel sender label only when exactly one Companion advert name matches. */
-  async lookupContactByAdvertisedName(name, generation) {
-    await this.#loadContactIndex(generation);
-    if (!this.#ready || this.#contactIndexGeneration !== generation) return { status: 'unavailable' };
-
-    let matches = this.#contactsByAdvertisedName.get(name) ?? [];
-    const now = this.#now();
-    if (matches.length !== 1
-      && (this.#lastUnresolvedContactRefreshAt === null || now - this.#lastUnresolvedContactRefreshAt >= 60000)) {
-      this.#lastUnresolvedContactRefreshAt = now;
-      await this.#loadContactIndex(generation, { force: true });
-      matches = this.#contactsByAdvertisedName.get(name) ?? [];
-    }
-    if (matches.length === 0) return { status: 'not-found' };
-    if (matches.length !== 1) return { status: 'ambiguous' };
-    return { status: 'found', contactFingerprint: contactFingerprint(matches[0]) };
   }
 
   async #handleContactMessage(message) {
@@ -288,79 +253,11 @@ export class DirectMessageBot {
     const publicKeyHex = contactMatches[0];
     const fingerprint = contactFingerprint(publicKeyHex);
     if (!this.#store.hasCompletedDirectWelcome(fingerprint)) {
-      const advertisedName = this.#advertisedNamesByPublicKey.get(publicKeyHex) ?? 'QCC attendee';
-      await this.#sendFirstContactWelcome(publicKeyHex, fingerprint, message.generation, advertisedName);
-      return;
-    }
-
-    if (this.#challenge?.questions?.length > 0) {
-      await this.#handleChallengeMessage(message, publicKeyHex, fingerprint);
+      await this.#sendFirstContactWelcome(publicKeyHex, fingerprint, message.generation);
       return;
     }
 
     await this.#sendConfiguredCommand(message, publicKeyHex);
-  }
-
-  async #handleChallengeMessage(message, publicKeyHex, fingerprint) {
-    if (this.#challengingContacts.has(fingerprint)) return;
-    this.#challengingContacts.add(fingerprint);
-    try {
-      const questions = this.#challenge.questions;
-      const progress = this.#store.getDirectChallengeProgress(fingerprint);
-      if (!progress) {
-        await this.#sendPrivateText(questions[0].prompt, publicKeyHex, message.generation);
-        this.#store.startDirectChallenge({ contactFingerprint: fingerprint, startedAt: this.#now() });
-        return;
-      }
-
-      if (progress.questionIndex >= questions.length) {
-        await this.#sendConfiguredCommand(message, publicKeyHex);
-        return;
-      }
-
-      const question = questions[progress.questionIndex];
-      const answer = normalizeAnswer(message.text);
-      const correct = question.answers.some((accepted) => normalizeAnswer(accepted) === answer);
-      if (!correct) {
-        const { message: response } = renderResponse({
-          template: `${this.#challenge.incorrectResponse} {prompt}`,
-          overflowTemplate: '{prompt}',
-          values: { prompt: question.prompt },
-          maxBytes: this.#botConfig.maxMessageBytes ?? DEFAULT_MAX_MESSAGE_BYTES
-        });
-        await this.#sendPrivateText(response, publicKeyHex, message.generation);
-        return;
-      }
-
-      const nextQuestionIndex = progress.questionIndex + 1;
-      const completed = nextQuestionIndex === questions.length;
-      const response = completed ? this.#challenge.completeResponse : questions[nextQuestionIndex].prompt;
-      await this.#sendPrivateText(response, publicKeyHex, message.generation);
-      const advanced = this.#store.advanceDirectChallengeProgress({
-        contactFingerprint: fingerprint,
-        expectedQuestionIndex: progress.questionIndex,
-        nextQuestionIndex,
-        updatedAt: this.#now(),
-        completedAt: completed ? this.#now() : null
-      });
-      if (!advanced) {
-        this.#logger.warn('bots.directMessageBot', 'challenge progress changed while handling an answer', {
-          bot: this.name
-        });
-      } else if (completed) {
-        this.#announceChannelChallengeMessage(
-          "@[{sender}] has completed the tomb's trials",
-          this.#advertisedNamesByPublicKey.get(publicKeyHex) ?? 'QCC attendee'
-        );
-      }
-    } finally {
-      this.#challengingContacts.delete(fingerprint);
-    }
-  }
-
-  async #sendPrivateText(text, publicKeyHex, generation) {
-    await this.#sendFlood(publicKeyHex, text, generation);
-    this.#repliesSent += 1;
   }
 
   /**
@@ -391,7 +288,7 @@ export class DirectMessageBot {
     );
   }
 
-  async #sendFirstContactWelcome(publicKeyHex, fingerprint, generation, advertisedName) {
+  async #sendFirstContactWelcome(publicKeyHex, fingerprint, generation) {
     if (this.#welcomingContacts.has(fingerprint)) return;
     this.#welcomingContacts.add(fingerprint);
     try {
@@ -402,10 +299,6 @@ export class DirectMessageBot {
       this.#store.markDirectWelcomeCompleted({ contactFingerprint: fingerprint, completedAt: this.#now() });
       this.#repliesSent += 1;
       this.#logger.info('bots.directMessageBot', 'sent first-contact welcome', { bot: this.name });
-      this.#announceChannelChallengeMessage(
-        '@[{sender}] has discovered the secret layer of #thetomb',
-        advertisedName
-      );
     } catch (error) {
       this.#logger.warn('bots.directMessageBot', 'first-contact welcome was not completed', {
         bot: this.name,
@@ -413,22 +306,6 @@ export class DirectMessageBot {
       });
     } finally {
       this.#welcomingContacts.delete(fingerprint);
-    }
-  }
-
-  #announceChannelChallengeMessage(message, sender) {
-    try {
-      const queued = this.#announceChannelMessage({ message, sender });
-      if (!queued) {
-        this.#logger.warn('bots.directMessageBot', 'could not queue a QCC challenge announcement', {
-          bot: this.name
-        });
-      }
-    } catch (error) {
-      this.#logger.warn('bots.directMessageBot', 'could not queue a QCC challenge announcement', {
-        bot: this.name,
-        error: error.message
-      });
     }
   }
 
@@ -455,7 +332,7 @@ export class DirectMessageBot {
       template: action.template,
       overflowTemplate: action.overflowTemplate,
       values: {
-        sender: 'QCC attendee',
+        sender: this.#advertisedNamesByPublicKey.get(publicKeyHex) ?? 'Companion',
         hopCount: 0,
         path: 'direct',
         trigger: match.command.trigger,

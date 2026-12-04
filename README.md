@@ -78,7 +78,7 @@ See `.env.example` for the full, commented list. The essentials:
 | `PACKETCAPTURE_TCP_HOST` / `PACKETCAPTURE_TCP_PORT` | Used only when `CONNECTION_TYPE=tcp` |
 | `PACKETCAPTURE_IATA` | Your observer's location code, used in MQTT topics |
 | `PACKETCAPTURE_OWNER_EMAIL` | Included in LetsMesh JWT claims, if used |
-| `PACKETCAPTURE_LOG_LEVEL` | `debug` \| `info` \| `warn` \| `error` |
+| `PACKETCAPTURE_LOG_LEVEL` | `debug` \| `info` \| `warn` \| `error`. HTTP request records appear only at `debug`; successful dashboard requests emit no application log. Request failure warnings remain visible at every level. |
 | `PACKETCAPTURE_BOTS_CONFIG_FILE` | Path to your channel bots config (see below) |
 | `PACKETCAPTURE_METRICS_UI_ENABLED` | `true` to serve the live metrics dashboard (see below); default `false` |
 
@@ -185,8 +185,7 @@ response-template commands:
       { "trigger": "!about", "response": "🤖 Robotti is a mesh network bot that can echo messages, and provide packet links. Use !commands to see commands."},
       {
         "trigger": "!commands",
-        "kind": "discovery",
-        "response": "Command list is available once an hour. {remainingCommands} remain; wait {retryMinutes}m."
+        "response": "Commands: !echo, !about, !commands, !packet, !link, !lookup, !stats."
       },
       { "trigger": "!packet", "response": "🔗 @[{sender}] - https://map.okimesh.org/#/packets/{hash}"},
       { "trigger": "!link", "response": "🔗 https://github.com/Robotti-io/Meshcore-Observer" },
@@ -209,81 +208,71 @@ response-template commands:
 ]
 ```
 
-To make `!commands` a cumulative CTF discovery list, configure it with
-`"kind": "discovery"` and use `response` as the cooldown message. The bot
-tracks each configured trigger used in the channel, returns only discovered
-triggers, and includes the number still undiscovered. Distinct triggers are
-counted separately, including aliases, and the list combines active bots on
-that channel. It is split into message-sized pages; each page goes through the
-shared quiet-air reply queue.
-Only one full list is queued per channel per hour. During the cooldown,
-`response` may use `{remainingCommands}` and `{retryMinutes}`. Discovery state
-and the channel-wide cooldown persist in SQLite and survive history retention;
-the migration also seeds discoveries from retained accepted command history.
+The reference configuration includes ordinary channel commands and one
+direct-message bot named `direct`. Commands are explicit exact-match responses,
+repeater lookups (`kind: "lookup"`) or aggregate statistics (`kind: "stats"`).
+An exact `!commands` response lists the configured commands; it has no puzzle
+discovery state or hourly command-hunt cooldown.
 
-For a group puzzle, configure one `"kind": "hint"` command with trigger
-`!hint`, a cooldown `response`, and a `notFoundResponse` for when all clue
-commands have been found. Add a `hint` string to any exact, lookup, or stats
-command that should be eligible for a clue. `!hint` picks one randomly from
-eligible commands that have not yet been used in that channel. Its one-hour
-channel cooldown is stored in
-SQLite and is shared across restarts.
-
-A channel bot can also define `onboarding` with `advertiseMessage` and
-`dmMessage`; an optional `ambiguousMessage` can override the default invitation
-for contacts with duplicate advertised names. The bot compares a channel sender label to
-the exact advertised name in the Companion contact list. When there is no
-unique match, it asks the attendee to send an advert so the Observer can add
-them, then DM the bot; regular Observer adverts provide its contact details.
-Advertised names are not authentication and duplicate names cannot be linked
-safely. An onboarding prompt is rate-limited per displayed sender for an hour.
-
-The bot list may also contain one direct-message declaration named `direct`:
-
-```jsonc
+```json
 {
   "name": "direct",
   "type": "direct",
   "enabled": true,
-  "welcomeMessage": "Welcome to QCC 0x4.",
-  "challenge": {
-    "questions": [
-      { "prompt": "What Egyptian queen's cipher is the QCC 0x4 theme?", "answers": ["Cleopatra"] },
-      { "prompt": "Which organization puts on Queen City Con?", "answers": ["Cannon Fodder Security", "CFS"] }
-    ],
-    "incorrectResponse": "☥ Not quite. Try the current scroll again:",
-    "completeResponse": "☥ The scrolls are yours. Explore #thetomb."
-  },
+  "welcomeMessage": "Welcome to MeshCore Observer. Send !commands for available commands.",
+  "maxMessageBytes": 120,
   "commands": [
-    { "trigger": "!help", "response": "Try !qcc or !commands." },
-    { "trigger": "!commands", "response": "Direct commands: !help, !qcc" },
-    { "trigger": "!qcc", "response": "Welcome to Queen City Con 0x4." }
+    {
+      "trigger": "!ping",
+      "response": "Pong @[{sender}]"
+    },
+    {
+      "trigger": "!help",
+      "response": "Use !lookup <hex prefix> or !stats <1h|6h|1d|3d|all>. Send !commands for the list."
+    },
+    {
+      "trigger": "!commands",
+      "response": "Direct commands: !ping, !help, !commands, !lookup, !stats."
+    },
+    {
+      "trigger": "!lookup",
+      "kind": "lookup",
+      "foundResponse": "📡 @[{sender}]! {nodePrefix} (heard {lastHeard}) = {name}",
+      "notFoundResponse": "❓ @[{sender}]! no repeater with prefix {query} heard in our list of {repeaterCount} repeaters.",
+      "ambiguousResponse": "⚠️ @[{sender}]! {matchCount} repeaters match {query}, most recent: {name} - use more hex digits",
+      "invalidResponse": "⚠️ @[{sender}]! give at least 1 byte in hex, e.g. !lookup E8"
+    },
+    {
+      "trigger": "!stats",
+      "kind": "stats",
+      "response": "📊 {range}: {packetsReceived} pkts, {packetsDecoded} decoded, {repliesSent} replies, {repeatersHeard} repeaters",
+      "usageResponse": "⚠️ usage: !stats <1h|6h|1d|3d|all>"
+    }
   ]
 }
 ```
 
-The first valid direct message from a uniquely-resolved Companion contact
-receives `welcomeMessage`; the Observer records completion only after the
-Companion accepts the send. When `challenge` is configured, the next direct
-message starts the Q&A, correct answers advance one question, and incorrect
-answers repeat the current question. Progress is keyed by the SHA-256 contact
-fingerprint and survives app restarts and removal/re-addition of that contact.
-After the first welcome is accepted, the Observer announces the player's
-arrival in `#thetomb`; after the final correct answer is saved, it announces
-completion there as well. These notices use the shared channel reply queue and
-do not count as discovered commands. The private Q&A progress stays per player,
-while command discoveries in `#thetomb` remain a shared team challenge.
-After the final question, later direct messages use the declaration's
-configured commands. Without `challenge`, later messages use those commands
-as before. Contact resolution uses the full key from the Companion contact
-list and rejects missing or ambiguous six-byte prefixes. The SQLite store
-retains only a SHA-256 fingerprint of the contact key, not the key or private
-message text. Because sending and recording completion cannot be one atomic
-operation, a crash after Companion send acceptance but before the SQLite write
-can cause the welcome to be repeated on that contact's next message. Direct
-responses are serialized with other radio commands but do not use the
-public-channel quiet-window queue, and this flow does not track destination
-ACKs.
+The first valid direct message from a uniquely resolved Companion contact receives
+`welcomeMessage`. Completion is saved after Companion send acceptance. Later
+messages run the configured commands, and `{sender}` uses that contact's
+advertised name, or `Companion` when no name is available. Duplicate display
+names do not select the recipient: missing or ambiguous six-byte public-key
+prefixes are rejected. Welcome history stores a contact-key fingerprint.
+A crash between sending and saving welcome completion can repeat that welcome.
+Direct responses currently use serialized radio commands and clear the contact
+path before sending; routed retries and destination ACKs remain planned v2.5.0
+work, not behavior implemented by this cleanup.
+
+QCC conference features have been retired: channel onboarding invitations,
+private challenges, hints and cumulative command hunts are no longer supported.
+Remove `onboarding`, `challenge`, command `hint` fields and commands with
+`kind: "hint"` or `kind: "discovery"` from existing configurations; strict
+validation rejects them. Replace a command-hunt `!commands` definition with an
+ordinary exact response, as in the reference example. Existing challenge,
+discovery and cooldown tables remain untouched for database upgrade/history
+compatibility; current bots do not read or write them. Pending retired-handler
+replies fail dispatch before radio access. Historical documentation retains the
+earlier conference design as a dated record.
 
 Response templates can use `{sender}`, `{hopCount}`, `{path}`, `{trigger}`,
 and `{hash}` (the same packet hash published to MQTT, lowercased - handy

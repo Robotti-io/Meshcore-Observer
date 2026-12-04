@@ -20,6 +20,7 @@
     "test:coverage": "vitest run --coverage",
     "test:ci": "vitest run --coverage",
     "lint": "eslint .",
+    "preview:dashboard": "node test/fixtures/dashboard-preview-launcher.js",
     "task:register": "powershell -ExecutionPolicy Bypass -File scripts/register-scheduled-task.ps1",
     "task:unregister": "powershell -ExecutionPolicy Bypass -File scripts/unregister-scheduled-task.ps1"
   },

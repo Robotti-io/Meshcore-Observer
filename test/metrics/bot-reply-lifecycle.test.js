@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { MetricsStore } from '../../src/metrics/store.js';
+import { dropPostV23BotSchema, downgradeReplyLifecycleToV21 } from '../fixtures/bot-downgrade.js';
 
 const KEY = 'AB'.repeat(32);
 function baseItem(overrides = {}) {
@@ -42,7 +43,7 @@ test('delivery policy and pending private recipient survive reopen; ACK remains 
   const acknowledged = store.getReplyById(id);
   assert.equal(acknowledged.status, 'sent'); assert.equal(acknowledged.ackStatus, 'acknowledged');
   assert.equal(acknowledged.ackAt, 2750); assert.equal(acknowledged.ackLatencyMs, 750);
-  assert.deepEqual(store.queryReplyOutcomeTotals({ start: 0, end: 10000 }), { sent: 1, failed: 0, expired: 0, cancelled: 0 });
+  assert.deepEqual(store.queryReplyOutcomeTotals({ start: 0, end: 10000 }), { sent: 1, failed: 0, expired: 0, cancelled: 0, 'delivery-unknown': 0 });
 }));
 
 test('ACK timeout records an independent milestone without changing a sent reply outcome', () => {
@@ -74,7 +75,7 @@ test('suppression is a pending-only conditional terminal state and stays outside
   assert.equal(store.suppressPendingReplyItem({ id, resolvedAt: 2000 }), true);
   assert.equal(store.suppressPendingReplyItem({ id, resolvedAt: 2001 }), false);
   assert.deepEqual([store.getReplyById(id).status, store.getReplyById(id).outcomeReason], ['suppressed', 'satisfactory-response']);
-  assert.deepEqual(store.queryReplyOutcomeTotals({ start: 0, end: 10000 }), { sent: 0, failed: 0, expired: 0, cancelled: 0 });
+  assert.deepEqual(store.queryReplyOutcomeTotals({ start: 0, end: 10000 }), { sent: 0, failed: 0, expired: 0, cancelled: 0, 'delivery-unknown': 0 });
   assert.deepEqual(store.queryReplyLifecycleTotals({ start: 0, end: 10000 }), {
     sent: 0, failed: 0, expired: 0, cancelled: 0, suppressed: 1, 'delivery-unknown': 0
   });
@@ -97,7 +98,7 @@ test('pending suppression candidate query uses receipt time, expiry, channel, an
 test('schema v23 suppression index migration rolls back cleanly and can be retried', () => withStore(f => {
   f.close();
   const db = new DatabaseSync(f.dbPath);
-  db.exec(`DROP INDEX idx_bot_replies_pending_channel;
+  db.exec(`${dropPostV23BotSchema} DROP INDEX idx_bot_replies_pending_channel;
     CREATE INDEX idx_bot_replies_pending_channel ON nodes(name);
     PRAGMA user_version=22;`);
   db.close();
@@ -109,7 +110,7 @@ test('schema v23 suppression index migration rolls back cleanly and can be retri
   const migrated = f.reopen();
   assert.equal(migrated.getReplyById(1), null);
   const versionDb = new DatabaseSync(f.dbPath);
-  assert.equal(versionDb.prepare('PRAGMA user_version').get().user_version, 26);
+  assert.equal(versionDb.prepare('PRAGMA user_version').get().user_version, 27);
   assert.equal(versionDb.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='index' AND name='idx_bot_replies_pending_channel'").get().n, 1);
   versionDb.close();
 }));
@@ -126,31 +127,6 @@ test('restart recovery marks dispatching as delivery-unknown and never makes it 
   store.close();
 });
 
-function downgradeToV21(db) {
-  db.exec(`
-    DROP INDEX idx_bot_replies_status_enqueued;
-    DROP INDEX idx_bot_replies_status_resolved;
-    DROP INDEX idx_bot_replies_bot_status_resolved;
-    DROP INDEX idx_bot_replies_accepted;
-    ALTER TABLE bot_replies RENAME TO bot_replies_v22;
-    CREATE TABLE bot_replies (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,bot_name TEXT NOT NULL,channel TEXT,trigger TEXT NOT NULL,sender TEXT,
-      hop_count INTEGER,path TEXT,hash TEXT,handler_state_json TEXT NOT NULL CHECK(json_valid(handler_state_json)),
-      enqueued_at INTEGER,expires_at INTEGER,status TEXT NOT NULL CHECK(status IN ('pending','sent','failed','expired','cancelled')),
-      resolved_at INTEGER,queued_ms INTEGER,sender_identifier TEXT,sender_identifier_kind TEXT,sender_identifier_source TEXT,
-      region_scope TEXT CHECK(region_scope IS NULL OR length(region_scope) BETWEEN 1 AND 31)
-    );
-    INSERT INTO bot_replies SELECT id,bot_name,channel,trigger,sender,hop_count,path,hash,handler_state_json,enqueued_at,
-      expires_at,status,resolved_at,queued_ms,sender_identifier,sender_identifier_kind,sender_identifier_source,region_scope
-      FROM bot_replies_v22;
-    DROP TABLE bot_replies_v22;
-    CREATE INDEX idx_bot_replies_status_enqueued ON bot_replies(status,enqueued_at);
-    CREATE INDEX idx_bot_replies_status_resolved ON bot_replies(status,resolved_at);
-    CREATE INDEX idx_bot_replies_bot_status_resolved ON bot_replies(bot_name,status,resolved_at);
-    CREATE INDEX idx_bot_replies_accepted ON bot_replies(enqueued_at,bot_name) WHERE enqueued_at IS NOT NULL;
-    PRAGMA user_version=21;
-  `);
-}
 
 test('migration 22 preserves legacy rows and gives them channel/device-default delivery policy', () => withStore(f => {
   const pendingId = f.store.enqueueReplyItem(baseItem({ regionScope: 'NORTH' }));
@@ -159,7 +135,7 @@ test('migration 22 preserves legacy rows and gives them channel/device-default d
   f.store.resolveReplyItem(sentId, { status: 'sent', resolvedAt: 1300, queuedMs: 200 });
   f.close();
   const db = new DatabaseSync(f.dbPath);
-  try { downgradeToV21(db); } finally { db.close(); }
+  try { downgradeReplyLifecycleToV21(db); } finally { db.close(); }
   const migrated = f.reopen();
   assert.equal(migrated.getReplyById(pendingId).status, 'pending');
   assert.equal(migrated.getReplyById(pendingId).regionScope, 'NORTH');
@@ -167,9 +143,9 @@ test('migration 22 preserves legacy rows and gives them channel/device-default d
     scope: { mode: 'region', region: 'NORTH' }, fallback: { mode: 'none' }, maxAttempts: 1 });
   assert.equal(migrated.getReplyById(sentId).status, 'sent'); assert.equal(migrated.getReplyById(sentId).id, sentId);
   assert.equal(migrated.getReplyById(sentId).deliveryPolicy.transport, 'channel');
-  assert.deepEqual(migrated.queryReplyOutcomeTotals({ start: 0, end: 10000 }), { sent: 1, failed: 0, expired: 0, cancelled: 0 });
+  assert.deepEqual(migrated.queryReplyOutcomeTotals({ start: 0, end: 10000 }), { sent: 1, failed: 0, expired: 0, cancelled: 0, 'delivery-unknown': 0 });
   const versionDb = new DatabaseSync(f.dbPath);
-  try { assert.equal(versionDb.prepare('PRAGMA user_version').get().user_version, 26); } finally { versionDb.close(); }
+  try { assert.equal(versionDb.prepare('PRAGMA user_version').get().user_version, 27); } finally { versionDb.close(); }
 }));
 
 test('invalid persisted delivery policy data is rejected before enqueue side effects', () => {
@@ -185,7 +161,7 @@ test('version 22 migration rolls back table rebuilding and user_version together
   f.close();
   const db = new DatabaseSync(f.dbPath);
   try {
-    downgradeToV21(db);
+    downgradeReplyLifecycleToV21(db);
     db.exec('DROP INDEX idx_bot_replies_status_enqueued; CREATE INDEX idx_bot_replies_status_enqueued ON nodes(name)');
   } finally { db.close(); }
   assert.throws(() => f.reopen(), /already exists/);

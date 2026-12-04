@@ -1,6 +1,102 @@
 # v2.5.0 branch implementation status
 
-Reviewed: **2026-11-30**. Branch: **`qcc_prep`**. Reviewed HEAD:
+## QCC retirement and enrollment clarification — 2026-12-02
+
+The operator explicitly selected removal of QCC capabilities from the application,
+not just examples. Current uncommitted edits remove private challenges, channel
+onboarding/announcements, hint handlers and cumulative command hunts, including
+their configuration fields and active persistence APIs/writes. Generic channel
+commands, lookup/stats and DM welcome remain. DM response templates now use the
+requesting contact's advertised name rather than the conference placeholder.
+Old QCC configurations fail strict validation with migration guidance in README.
+Historical v25/v26 migrations and tables remain intact; no data is purged and
+pending retired-handler replies fail before radio access.
+
+Telemetry enrollment, enable/disable and ordered route editing are settled
+**web-UI operations persisted in MetricsStore**. No configuration-file enrollment
+or route override is planned. The [telemetry plan](feat-repeater-opt-in-telemetry.md)
+records this requirement; its API/security/schema implementation remains pending.
+The [bot plan](feat-dm-routing-help-and-contact-priority.md) no longer requires
+QCC compatibility. Rich help, routed ACK retries and contact priority remain
+v2.5.0 tasks; removing the conference features does not complete those features.
+
+Focused retirement checks passed 292 tests in 17 files before a review-driven
+nonempty-channel regression was added. Independent review identified that removing
+the discovery validator also removed an existing channel-length check; the shared
+interaction schema now preserves that invariant, with a no-enqueue regression.
+The reviewer confirmed the correction and found no further blocking issue.
+
+Final lint and diff checks pass. The final frozen-source `npm run test:ci` exits
+1: **1,736 passed / one failed / 1,737 total**, 121 files (120 passing),
+287.44 seconds. The sole failure is the unchanged actual SQLite-full error-masking
+case in `schema-upgrade-recovery.test.js`; no new failure was introduced. Coverage
+passes unchanged thresholds: statements 82.74%, branches 81.21%, functions 81.42%,
+lines 83.74%. Evidence: `artifacts/qcc-retirement-ci-final.log` and
+`artifacts/qcc-retirement-lint-final.log`. An earlier integrated run was stopped
+before the review correction and is not final evidence. No live process, radio,
+database or remote tracking was changed.
+
+## Release follow-up — 2026-12-02
+
+The operator explicitly keeps **all five testing follow-ups in v2.5.0**:
+DM sender-name correction, route-first private delivery, contextual help,
+Companion contact priority and per-repeater opt-in/manual-route telemetry.
+No scope reduction from the release review was accepted. The two new local
+plans are [DM/help/contact priority](feat-dm-routing-help-and-contact-priority.md)
+and [opt-in telemetry](feat-repeater-opt-in-telemetry.md); their task IDs supplement
+the original 62 children and do not claim remote issue creation or completion.
+
+Accepted DM direction is **three routed attempts with destination-ACK deadlines,
+then at most one private flood attempt**, or the single private fallback when no
+usable route can be established. This supersedes the earlier no-retry-after-
+missing-ACK recommendation as product direction. Concrete protocol/configuration,
+storage and failure contracts still require task review. Manual telemetry route
+selection likewise revises earlier automatic radius/frontier selection intent;
+neither change is implemented by these documents.
+
+Fresh local validation before this planning update: Windows / PowerShell 5.1 /
+Node 24.22.0 / npm 11.19.1, `qcc_prep` at `54e5b05` plus existing uncommitted
+changes. `npm run lint` and `git diff --check` pass. `npm run test:ci` exits 1:
+**1,734 passed / one failed / 1,735 total**, 122 files (121 passing), 322.62 s.
+Coverage passes unchanged thresholds: statements 81.86%, branches 80.14%,
+functions 80.94%, lines 82.82%. Sole failure: actual SQLite-full error is masked
+by unconditional rollback in `telemetry-history.js`; the narrow proposed storage
+repair remains unimplemented. Log: `artifacts/v2.5.0-release-review-2026-12-02-tests.log`.
+
+Read-only GitHub verification found 47 open release children and four open epics;
+#22–#36 are closed, while #52–#58 remain open despite delivered local records.
+No open PR was returned. Current `qcc_prep` pushes do not trigger the configured
+workflow. GitHub Actions was explicitly approved in the v2.4 #9 decision; the
+missing GitLab/container implementation below is a separate scope decision,
+not an automatic reason to replace approved CI during release closeout.
+
+Older R1 request-log-pair language below predates the approved HTTP logging
+exception now in AGENTS.md. Keep current debug-only HTTP records, no successful
+dashboard info event, and required explicitly emitted linked application events;
+do not restore superseded logging behavior while following historical notes.
+Earlier November/October validation remains historical. This planning update
+changes no runtime, device, database, GitHub tracking or deployment.
+
+**Managed execution — 2026-11-30:** The user authorized proceeding with remaining
+Pillar 1 objectives using worker sub-agents while the primary agent reviews and
+manages the release. Execution starts from `54e5b05a45ddc50cb62106d8fe38bb5dcafcdb95`.
+R1 regression repair has reduced the integrated run to one newly exposed
+SQLite-full error-handling failure; R2–R4 acceptance remains incomplete. See the
+[managed closeout plan](pillar-1-issues/p1-16.md#implementation-plan--managed-closeout-2026-11-30)
+and [operational runbook](pillar-1-validation-runbook.md). Current results are
+recorded below; the earlier 137-failure audit remains explicitly historical.
+No new protected contract or live operation is approved by this note.
+
+**Current execution result:** `npm run test:ci` exits **1**: **1,725 passed /
+1 failed / 1,726 total**, 122 files (121 passing, one failing), **320.07 seconds**.
+The sole failure is the new actual SQLite page-cap/full test: the unconditional
+rollback in telemetry history masks native `SQLITE_FULL` error 13 with a
+no-active-transaction rollback error 1. The proposed minimal source correction
+still awaits explicit human storage-boundary approval. No green full baseline,
+completed Linux cost gate, manual browser
+result or operational acceptance is claimed.
+
+Historical audit: **2026-11-30**. Branch: **`qcc_prep`**. Original reviewed HEAD:
 `647ffb783259e902b098e696149f0445aab7dcdd`.
 
 This is the current branch assessment for the four feature plans and all 62
@@ -9,7 +105,7 @@ dated implementation, approval and operational evidence remains historical.
 Status describes repository deliverables, not current GitHub issue/project
 state or deployed radios. No GitHub records were read or changed in this review.
 
-## Branch and release baseline
+## Historical branch and release baseline
 
 - `qcc_prep` and the local `origin/qcc_prep` tracking ref point to the reviewed
   HEAD. It contains `release-v_2_5_0` at `b868254` plus **five commits**. No fetch
@@ -37,7 +133,7 @@ state or deployed radios. No GitHub records were read or changed in this review.
 | Pillar | Branch assessment | Remaining release work |
 | --- | --- | --- |
 | 1 — Telemetry/reporting | Fifteen scoped deliverables P1-01–P1-15 are present; P1-16 remains incomplete. | Current regressions; full upgrade/recovery, representative performance/browser/RF/soak evidence; exact CoreScope ingestion provenance. |
-| 3 — Enhanced bots | P3-01–P3-07 research/decisions/implementation delivered; P3-08–P3-10 and P3-13 partial. | Persistent-scope regressions; durable private intake/delivery and routing-policy reconciliation; live ACK tracking; topology decision; complete reporting; integrated validation. |
+| 3 — Enhanced bots | P3-01–P3-07 research/decisions/implementation delivered; P3-08–P3-10 and P3-13 partial. | Persistent-scope fixtures now pass; hardware/uncertain-session/combined acceptance remains, plus durable private delivery/routing-policy reconciliation, live ACKs, topology decision and complete reporting. |
 | 2 — Simplified setup | All 17 child deliverables remain pending. Existing configuration validation and Scheduled Task scripts are prerequisites. | Architecture/platform decisions, doctor, secure setup APIs, safe apply/recovery, wizard/forms, import/export, installers/services and full platform validation. |
 | 4 — UI/UX | Existing reporting dashboard supplies partial foundations; no child has evidence of full pillar-specific acceptance. | Canonical design/asset audit and decisions, shared setup/dashboard patterns, offline charts, product-wide accessibility/responsiveness/performance and contributor guidance. |
 
@@ -55,7 +151,7 @@ No remaining child has been silently deferred out of v2.5.0.
 | P1-03 / #24 | Delivered | `src/metrics/run-history.js`, `run-schemas.js`, store and run/recovery tests. |
 | P1-04 / #25 | Delivered | `process-measurements.js`, `runtime-events.js`, sampler and resource/event tests. |
 | P1-05 / #26 | Delivered | Verified advert/registry persistence and `test/metrics/advert-history.test.js`, `test/nodes/verified-reception.test.js`. |
-| P1-06 / #27 | Delivered; regression open | Topology parser/observer/history and queries exist; current topology-history migration test fails. |
+| P1-06 / #27 | Delivered; regression repaired | Topology parser/observer/history and queries exist; realistic current-chain downgrade fixtures repair the migration regression and this suite passes in the latest complete run. |
 | P1-07 / #28 | Delivered | Accepted usage versus terminal outcome queries and `test/metrics/bot-usage.test.js`. |
 | P1-08 / #29 | Delivered | Remote request coordinator, radio command/airtime ownership and corresponding tests. |
 | P1-09 / #30 | Delivered | Region history/migration/read modules and retention/reopen tests. |
@@ -88,7 +184,7 @@ or changed on 2026-11-30.
 | P3-05 / #56 | Implemented | v22 lifecycle/policy/ACK storage, durable dispatch claim and unknown-on-restart recovery; store fixtures exist. Storage support alone is not an ACK producer. |
 | P3-06 / #57 | Implemented, exact handlers only | `reply-suppression.js`, v23 candidate index and atomic pending-only resolution; lookup/stats lack approved satisfactory-response matchers. |
 | P3-07 / #58 | Implemented with explicit limitation | `reply-scope-policy.js` and config/queue snapshots enforce scope/fallback; explicit unscoped sends fail closed because the current send path cannot enforce them. |
-| P3-08 / #59 | Partial; regressions open | Persistent scoped sends and next-send clearing exist, but fixtures still expect the superseded post-send restoration lifecycle. Validate mixed channel/private/flood/zero-hop consumers and retire uncertain sessions consistently. Hardware proof remains pending. |
+| P3-08 / #59 | Partial; fixture regressions repaired | Persistent scoped sends, next-send clearing and corrected no-op radio guards now have passing fixtures. Hardware, uncertain-session and combined-workload acceptance remain incomplete; this test repair does not close the child. |
 | P3-09 / #60 | Partial QCC implementation | `DirectMessageBot` validates/deduplicates known-contact intake and reuses handlers; it sends immediately instead of enqueuing durable private interactions. Complete allowlist/policy/privacy/recovery acceptance and adversarial tests. |
 | P3-10 / #61 | Partial; policy conflict | Private text sends are serialized and bounded, but bypass ReplyQueue/AirtimeCoordinator. `resetPath()` deliberately clears contact routes before sending a private flood, then sends on the stored path if reset fails. Reconcile with the planned preserve-contact-route/durable-delivery contract before completing this child. |
 | P3-11 / #62 | Incomplete | Store ACK fields exist, but no application `SendConfirmed` consumer correlates private attempts, records ACK deadlines/latency, or handles late/duplicate/restart outcomes. |
@@ -102,8 +198,9 @@ completed original acceptance:
 1. The accepted decision record describes scope restoration after sends. Later
    operator direction (2026-11-18) intentionally retains channel scope until the
    next send replaces/clears it. Align decisions, every default-scope consumer,
-   failure handling and tests with that later direction; do not restore the old
-   behavior merely to make old fixtures pass.
+   failure handling with that later direction. The managed execution corrected
+   the old restoration fixtures while preserving persistent scope; hardware and
+   full combined acceptance remain.
 2. QCC private delivery intentionally resets the contact path to force a private
    flood. The general v2.5.0 plan preserves Companion-maintained paths and uses
    durable shared delivery. Document/approve the final intended exception or
@@ -153,7 +250,56 @@ activation/recovery mechanism, guided installer or Linux service implementation.
 | P4-14 / #83 | Incomplete | Supported browser/viewport, assistive technology, cold-cache offline, representative render/SSE costs and all-pillar workflow evidence. |
 | P4-15 / #51 | Pending | Contributor guide for the approved implemented product patterns; existing general CONTRIBUTING.md is not this deliverable. |
 
-## Current validation
+## Current managed-execution validation — 2026-11-30
+
+Execution baseline: `54e5b05a45ddc50cb62106d8fe38bb5dcafcdb95` plus the
+reviewed, uncommitted worker changes. Environment: Windows / PowerShell 5.1 /
+Node 24.22.0 / npm 11.19.1 / Vitest 5.0.3. No commit or GitHub update was made.
+
+- Root-coordinated `npm run test:ci`: **failed, exit 1**; **1,725 passed, one
+  failed, 1,726 total**, **121 passing / one failing file of 122**, duration
+  **320.07 seconds**. Full local output: `artifacts/p1-managed-ci.log`.
+- Coverage passes unchanged thresholds: statements **81.88%** (minimum 72),
+  branches **80.20%** (71), functions **80.94%** (73), lines **82.85%** (70).
+  The passing coverage percentages do not make the one-failure run green.
+- Focused verification: contract regression **97/97**; final entrypoint
+  **143/143 across six files**; repaired bot no-op-guard run **234/234**;
+  combined bot and preview **315/315 across 19 files**, including **seven
+  dashboard-preview tests**. Earlier focused bot/radio **308/308** is retained
+  as an earlier scoped result, not the latest combined count.
+- Root lint initially found a no-control-regex issue in the ignored Linux
+  helper. The worker replaced its ANSI regex with built-in
+  `stripVTControlCharacters`; final root `npm run lint` passes, exit **0**
+  (`artifacts/p1-managed-lint-final.log`). Root `git diff --check` also passes.
+- Five current-chain upgrade/recovery tests were added. All pre-existing
+  regression failures are absent from the latest complete run; the sole
+  failure is the new real `SQLITE_FULL` error-preservation test. Proposed repair:
+  ignore only the expected no-active-transaction rollback after SQLite's
+  automatic rollback, rethrow the original native error, and retain unexpected
+  rollback failure with the original error through an `AggregateError`.
+  Approval, production edit and a passing reviewed rerun remain pending.
+- Synthetic preview now has the repository script
+  `npm run preview:dashboard -- populated` (also `empty` and `unavailable`). It
+  uses real viewer routes and in-memory synthetic data without radio, MQTT,
+  real database or added dependencies. Root launched it and stopped its owned
+  process after browser access was blocked. Browser-host access was unavailable;
+  native Edge control approval timed out. **No manual UI, keyboard, viewport,
+  accessibility, render-cost or SSE-update result was obtained.**
+- Read-only WSL inventory confirms Ubuntu-24.04 already running in WSL2 and
+  `uname` confirms Linux **6.18.58.1**. Native Linux Node is absent and the
+  discovered npm resolves to a Windows wrapper; neither establishes Linux test
+  execution. A pinned Linux Node **22.13.0**, isolated ext4 workspace,
+  checksum-verified source/runtime and locked `npm ci` plan plus five cost
+  tests are prepared in `artifacts/p1-linux-performance.mjs` and its stage.
+  Provisioning/install/cost execution has **not** run; it requires the green
+  Windows gate and a fresh stage after the storage fix because hashes change.
+- No live radio, broker/CoreScope action, deployed migration/restart or remote
+  issue/project update occurred. P1-16 and epic acceptance remain incomplete.
+- Independent challenge review of synthetic preview and corrected no-radio
+  guards found no blocking issue. Source/tests are frozen pending the narrow
+  storage decision; `src/metrics/telemetry-history.js` remains unchanged.
+
+## Historical pre-execution validation — 2026-11-30
 
 Environment: Windows, PowerShell 5.1, Node **24.22.0**, npm **11.19.1**,
 installed Vitest **5.0.3**. Repository scripts were inspected before execution.
@@ -182,10 +328,11 @@ installed Vitest **5.0.3**. Repository scripts were inspected before execution.
   manual browser/assistive-technology test, Linux/Node 22 run or remote CI run
   was performed. Historical tests and soaks are not recertified by this review.
 
-### Current failure groups
+### Historical pre-execution failure groups
 
-The functional and coverage runs agree on all 137 failures. These groups are
-triage evidence, not a claim that every failure is a fixture-only problem.
+The pre-execution functional and coverage runs agreed on 137 failures. Their
+groups below document the starting triage, not current unresolved failures.
+The latest complete managed run has one newly exposed SQLite-full failure.
 
 | Area | Failed tests | Observed mismatch / owning follow-up |
 | --- | --- | --- |
@@ -197,14 +344,17 @@ triage evidence, not a claim that every failure is a fixture-only problem.
 | Flood advert scheduling | 4 | Startup/quiet-air/send expectations time out or differ after scope-clear changes. Validate alongside scoped/private/default senders. #59/#65. |
 | Configuration/logging/viewer | 7 | Flood interval validation (1), linked request/app logging (1), HTTP reporting/logging (4), dashboard outcome shape (1). Confirm intended contracts before changing tests or protected behavior. #37/#64/#65. |
 
-The Linux-only numerical performance gates and hardware/RF evidence remain
-unverified even after these regressions are resolved. No source fixes, test
-relaxations or contract changes were made to obtain this assessment.
+This historical audit made no source fixes or contract changes. The later
+managed execution repaired fixtures and restored the existing mandatory request
+logging behavior. Linux numerical gates and hardware/RF evidence remain
+unverified; neither the original audit nor current focused passes closes them.
 
 ## Recommended remaining sequence
 
-1. Restore a green regression/coverage baseline without weakening gates. Update
-   fixtures for intended scope/schema behavior and investigate actual defects.
+1. Obtain the explicit decision on the narrowly proposed SQLite-full
+   error-preservation repair, implement only that approved change, then rerun
+   lint/full coverage without weakening gates. The latest integrated run has
+   one failure, not the historical 137.
 2. Reconcile #59–#61 policy and complete durable private delivery, then #62 ACK
    production/correlation. Record #63's topology decision explicitly.
 3. Complete #64 reporting and #65 integrated bot acceptance; finish #37's latest

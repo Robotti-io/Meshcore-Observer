@@ -119,11 +119,13 @@ test('formatReportingValue does not turn missing evidence into zero', () => {
 
 test('focused reporting summaries preserve accepted usage, completion outcomes, and bounded groups', () => {
   const summary = summarizeBotReporting({ totals: { accepted: 4, distinctSenderNames: 2 }, groups: { groups: [{ botName: 'echo', count: 4 }] } },
-    { totals: { sent: 3, failed: 1, expired: 0, cancelled: 0 }, groups: { groups: [{ outcome: 'sent', count: 3 }] } });
-  assert.deepEqual(summary.outcomes, { sent: 3, failed: 1, expired: 0, cancelled: 0 });
+    { totals: { sent: 3, 'delivery-unknown': 2, failed: 1, expired: 0, cancelled: 0 }, groups: { groups: [{ outcome: 'sent', count: 3 }] } });
+  assert.deepEqual(summary.outcomes, { sent: 3, deliveryUnknown: 2, failed: 1, expired: 0, cancelled: 0 });
   assert.equal(summary.accepted, 4);
   assert.deepEqual(summary.usageGroups, [{ botName: 'echo', count: 4 }]);
-  assert.deepEqual(summarizeBotReporting().outcomes, { sent: null, failed: null, expired: null, cancelled: null });
+  assert.deepEqual(summarizeBotReporting().outcomes, { sent: null, deliveryUnknown: null, failed: null, expired: null, cancelled: null });
+  assert.equal(summarizeBotReporting({}, { totals: { sent: 1 } }).outcomes.deliveryUnknown, null,
+    'older responses without uncertainty evidence remain unavailable rather than zero');
 });
 
 test('focused reporting summaries keep advert, process, runtime, telemetry, and topology empty states explicit', () => {

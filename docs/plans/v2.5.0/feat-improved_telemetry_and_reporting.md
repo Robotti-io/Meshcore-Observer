@@ -1,5 +1,14 @@
 # Feature: Improved Telemetry & Reporting
 
+**Operator follow-up — 2026-12-02:** [Per-repeater opt-in telemetry and manual
+routes](feat-repeater-opt-in-telemetry.md) are explicitly included in v2.5.0.
+This requested direction replaces broad automatic polling with deliberate
+target selection and ordered relay choices from known repeaters. Existing
+`targets` credential/profile assignments do not implement an allowlist. The
+new plan records selection authority, migration, route ownership, protected
+administration and revised validation; source behavior is unchanged. Companion
+contact protection is shared with the [DM/help/contact plan](feat-dm-routing-help-and-contact-priority.md).
+
 **Current branch — 2026-11-30:** P1-01–P1-15 deliverables are present in `qcc_prep`; P1-16/#37 remains incomplete. Latest regression failures and v27 upgrade/recovery, operational soak, representative browser/performance and exact downstream CoreScope provenance are release gates. Earlier October runtime/configuration observations below are historical; no live state was inspected in this review.
 
 > **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)

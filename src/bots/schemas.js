@@ -80,8 +80,7 @@ const commandProperties = {
   suppressIfAnswered: { type: 'boolean' },
   scope: commandScopeSchema,
   fallback: commandFallbackSchema,
-  kind: { enum: ['exact', 'lookup', 'stats', 'discovery', 'hint'] },
-  hint: { type: 'string', minLength: 1, maxLength: 160, pattern: '^[^\\u0000-\\u001F\\u007F]+$' },
+  kind: { enum: ['exact', 'lookup', 'stats'] },
   response: { type: 'string', minLength: 1 },
   overflowResponse: { type: 'string', minLength: 1 },
   foundResponse: { type: 'string', minLength: 1 },
@@ -112,31 +111,13 @@ const channelBotConfigSchema = {
     minHops: { type: 'integer', minimum: 0 },
     maxMessageBytes: { type: 'integer', minimum: 1 },
     type: { const: 'channel' },
-    onboarding: {
-      type: 'object', additionalProperties: false, required: ['advertiseMessage', 'dmMessage'],
-      properties: {
-        advertiseMessage: { type: 'string', minLength: 1, maxLength: 512 },
-        dmMessage: { type: 'string', minLength: 1, maxLength: 512 },
-        ambiguousMessage: { type: 'string', minLength: 1, maxLength: 512 }
-      }
-    },
     commands: { type: 'array', minItems: 1, items: commandSchema(commandProperties) }
   }
 };
 
 const directCommandProperties = Object.fromEntries(Object.entries(commandProperties)
-  .filter(([name]) => !['requiresTarget', 'suppressIfAnswered', 'scope', 'fallback', 'hint'].includes(name)));
+  .filter(([name]) => !['requiresTarget', 'suppressIfAnswered', 'scope', 'fallback'].includes(name)));
 directCommandProperties.kind = { enum: ['exact', 'lookup', 'stats'] };
-const directChallengeQuestionSchema = {
-  type: 'object', additionalProperties: false, required: ['prompt', 'answers'],
-  properties: {
-    prompt: { type: 'string', minLength: 1, maxLength: 480 },
-    answers: {
-      type: 'array', minItems: 1, maxItems: 8, uniqueItems: true,
-      items: { type: 'string', minLength: 1, maxLength: 80 }
-    }
-  }
-};
 const directBotConfigSchema = {
   type: 'object', additionalProperties: false,
   required: ['name', 'type', 'enabled', 'welcomeMessage', 'commands'],
@@ -146,14 +127,6 @@ const directBotConfigSchema = {
     enabled: { type: 'boolean' },
     welcomeMessage: { type: 'string', minLength: 1, maxLength: 160 },
     maxMessageBytes: { type: 'integer', minimum: 1, maximum: 512 },
-    challenge: {
-      type: 'object', additionalProperties: false, required: ['questions', 'incorrectResponse', 'completeResponse'],
-      properties: {
-        questions: { type: 'array', minItems: 1, maxItems: 64, items: directChallengeQuestionSchema },
-        incorrectResponse: { type: 'string', minLength: 1, maxLength: 512 },
-        completeResponse: { type: 'string', minLength: 1, maxLength: 512 }
-      }
-    },
     commands: { type: 'array', items: commandSchema(directCommandProperties) }
   }
 };

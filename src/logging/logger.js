@@ -48,7 +48,11 @@ export function createLogger({ level = 'info' } = {}) {
   const threshold = LEVELS[level] ?? LEVELS.info;
 
   function write(logLevel, source, message, meta, reqInfo) {
-    if (LEVELS[logLevel] < threshold) {
+    // Explicitly emitted request-linked application events bypass filtering.
+    // HTTP records honor the threshold and appear only with debug logging.
+    const isRequiredApplicationLog = reqInfo !== undefined
+      && (logLevel === 'info' || logLevel === 'warn' || logLevel === 'error');
+    if (!isRequiredApplicationLog && LEVELS[logLevel] < threshold) {
       return;
     }
 

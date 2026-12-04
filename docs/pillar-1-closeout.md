@@ -1,5 +1,42 @@
 # Pillar 1 closeout evidence — 2026-10-26
 
+**Managed execution — 2026-11-30:** Local regression/upgrade/fault/performance
+evidence work is proceeding from `qcc_prep` at `54e5b05` under the user's
+worker/reviewer split. [R1–R4 execution plan](plans/v2.5.0/pillar-1-issues/p1-16.md#implementation-plan--managed-closeout-2026-11-30)
+and [operational runbook](plans/v2.5.0/pillar-1-validation-runbook.md) define
+ownership, evidence and live-action gates. The latest integrated result is
+recorded below. The dated observations below are preserved history, not a
+current rollout, database upgrade or live soak claim.
+
+**Current managed result — 2026-11-30:** Root `npm run test:ci` exits **1**:
+**1,725 passed / one failed / 1,726 total**, **121 passing / one failing file
+of 122**, **320.07 seconds** (`artifacts/p1-managed-ci.log`). Coverage passes
+unchanged thresholds: **81.88% statements, 80.20% branches, 80.94% functions,
+82.85% lines**. Final root lint passes, exit **0**
+(`artifacts/p1-managed-lint-final.log`), and diff check passes.
+
+The earlier 137 failures are absent from this complete run. Its sole failure is
+the new actual SQLite page-cap/full case: native `SQLITE_FULL` error **13** is
+masked by unconditional rollback error **1** after automatic rollback. The
+proposed minimal original-error/`AggregateError` correction awaits explicit
+human storage approval and telemetry-history production source remains
+unchanged. R1/R2 remain incomplete.
+
+Focused checks pass: contract **97/97**, entrypoint **143/143 across six
+files**, repaired bot no-op guards **234/234**, combined bot/preview **315/315
+across 19 files**, including seven preview tests. Independent challenge review
+of preview and no-radio guards found no blocking issue. The synthetic preview
+was launched and its owned process stopped after browser access was blocked;
+browser-host access was unavailable and native Edge control approval timed
+out. No manual UI/render/SSE-update result exists.
+
+WSL inventory confirms Ubuntu-24.04 running under WSL2, Linux **6.18.58.1**;
+native Linux Node is absent and npm resolves to a Windows wrapper. A pinned
+Node 22.13.0 / isolated-ext4 / locked-install / five-cost-test continuation is
+prepared, not executed. Restage after an approved storage fix and green Windows
+gate as directed in the runbook. No Linux numerical, deployed-upgrade, live
+RF/soak, CoreScope or remote tracking gate is completed.
+
 > **2026-11-30 branch reconciliation:** The October operational evidence below is historical. [Current branch status](plans/v2.5.0/branch-status.md) reviews `qcc_prep` at `647ffb7`, installed SDK 1.15.1 and schema v27. Fifteen scoped Pillar 1 deliverables remain present, but current regressions, full-chain upgrade/recovery, latest soak/fault/browser/performance and exact CoreScope provenance remain incomplete. No current runtime/configuration or GitHub state was inspected or changed.
 
 ## Latest follow-up: bounded target exchanges

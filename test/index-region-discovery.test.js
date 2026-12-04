@@ -1,4 +1,5 @@
 import { test, afterEach } from 'vitest';
+import { Constants } from '@liamcottle/meshcore.js';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
@@ -81,7 +82,10 @@ const codes = snapshot => snapshot.writes.map(write => write.bytes[0]);
 
 test('actual entrypoint saves then publishes a measured answer only to opted-in MQTT client topic, keeping capture active',async()=>{
   const f=environment({ publication:true }),child=await launch(f,{ publicationBrokerId:'regions' });
+  const startup = await child.ask({ action: 'snapshot' });
+  assert.deepEqual(startup.scopeClears, [[Constants.CommandCodes.SetFloodScope, 0]], 'startup flood advert selects device default');
   await child.ask({ action:'advert' });const saved=await child.ask({ action:'tick',ms:10000 });
+  assert.deepEqual(saved.zeroHopAdverts, [[Constants.CommandCodes.SendSelfAdvert, Constants.SelfAdvertTypes.ZeroHop]]);
   assert.equal(saved.answers.total,1);assert.equal(saved.publications.total,1);
   const delivered=await child.ask({ action:'tick',ms:1000 });assert.equal(delivered.publications.publications[0].state,'published');
   assert.equal(delivered.regionDeliveries.length,1);const sent=delivered.regionDeliveries[0];
@@ -249,7 +253,9 @@ test('actual entrypoint failed answer commit blocks requery; recovered local wri
   const deferred = await child.ask({ action: 'tick', ms: 2000 }); assert.deepEqual(codes(deferred), [0x1E, 0x39]);
   await child.ask({ action: 'answer-mode', value: 'nonempty', writeFault: false });
   const saved = await child.ask({ action: 'tick', ms: 1000 }); assert.equal(saved.outcomes.total, 1);
-  assert.equal(saved.latest.answer.observedAt, failed.now); assert.equal(saved.latest.latestOutcome.completedAt, failed.now);
+  assert.equal(saved.latest.answer.observedAt, failed.failedSave.observedAt);
+  assert.equal(saved.latest.latestOutcome.completedAt, failed.failedSave.completedAt);
+  assert.ok(saved.latest.latestOutcome.completedAt < saved.now, 'retry preserves the original response time rather than retry time');
   await child.ask({ action: 'prune' }); await child.stop();
   const restart = await launch(f, { suffix: 'restart', startAt: saved.now + 10000 });
   const after = await restart.ask({ action: 'tick', ms: 10000 }); assert.deepEqual(codes(after), []);
@@ -263,13 +269,13 @@ test('actual entrypoint persistent final commit failure leaves the run unclosed 
   read(f, store => { assert.equal(store.getObserverRun({ runId: failed.runId }).state, 'running');
     assert.equal(store.getRegionPollState(scope(f)).reason, 'reserved'); assert.equal(store.queryRegionOutcomes({ start: 0, end: Number.MAX_SAFE_INTEGER }).total, 0); });
 });
-test('actual offline entrypoint upgrades v14 to v15 without inventing schedules, outcomes or lost legacy inventory', async () => {
+test('actual offline entrypoint upgrades v14 to v27 without inventing schedules, outcomes or lost legacy inventory', async () => {
   const f = environment(); read(f, store => store.upsertNode({ publicKeyHex: f.targetPublicKey, name: 'Legacy kept', type: 'REPEATER', heardAt: START }));
   const db = new DatabaseSync(f.env.PACKETCAPTURE_METRICS_UI_DB_PATH);
   try { db.exec(dropPollSchema + ' PRAGMA user_version=14'); } finally { db.close(); }
   const child = await launch(f); const after = await child.ask({ action: 'tick', ms: 10000 });
   assert.equal(after.inventory, 1); assert.deepEqual(codes(after), []); assert.equal(after.state, null); assert.equal(after.outcomes.total, 0); await child.stop();
   const checked = new DatabaseSync(f.env.PACKETCAPTURE_METRICS_UI_DB_PATH);
-  try { assert.equal(checked.prepare('PRAGMA user_version').get().user_version, 26); assert.deepEqual(checked.prepare('PRAGMA foreign_key_check').all(), []); }
+  try { assert.equal(checked.prepare('PRAGMA user_version').get().user_version, 27); assert.deepEqual(checked.prepare('PRAGMA foreign_key_check').all(), []); }
   finally { checked.close(); }
 });

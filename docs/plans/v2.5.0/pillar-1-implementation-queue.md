@@ -1,5 +1,17 @@
 # Pillar 1 implementation planning queue
 
+**Managed execution — 2026-11-30:** The user authorized worker changes with the
+primary agent as reviewer/project manager. [R1 regression repair](pillar-1-issues/p1-16.md#r1--restore-the-current-regression-baseline)
+is active from `qcc_prep` at `54e5b05`; R2 upgrade/fault, R3 measured
+Linux/browser evidence and R4 authorized operational closeout follow their
+explicit gates. See the [execution plan](pillar-1-issues/p1-16.md#implementation-plan--managed-closeout-2026-11-30)
+and [runbook](pillar-1-validation-runbook.md). Latest root coverage has
+**1,725 passed / one failed** across 122 files; lint/diff pass. Next is the
+[explicit storage correction decision](pillar-1-validation-runbook.md#storage-fix-awaiting-approval)
+for the newly exposed real SQLite-full rollback-masking defect. Source/tests
+are frozen pending that decision. R1 is not green; Linux numeric, manual UI
+and operational gates remain incomplete. Earlier counts/soaks below are history.
+
 **Current branch — 2026-11-30:** P1-01–P1-15 deliverables are present in `qcc_prep`; P1-16/#37 remains incomplete. Latest regression failures and v27 upgrade/recovery, operational soak, representative browser/performance and exact downstream CoreScope provenance are release gates. Earlier October runtime/configuration observations below are historical; no live state was inspected in this review.
 
 > **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)

@@ -1,5 +1,14 @@
 # v2.5.0 epic register
 
+**Accepted release follow-up — 2026-12-02:** All five operator testing follow-ups
+remain in v2.5.0: DM names, route-first DM retries/fallback, contextual help,
+Companion contact priority, and per-repeater opt-in/manual-route telemetry.
+See [DM/help/contact tasks](feat-dm-routing-help-and-contact-priority.md),
+[telemetry tasks](feat-repeater-opt-in-telemetry.md), and the
+[fresh branch review](branch-status.md#release-follow-up--2026-12-02).
+These supplement the original child breakdown; no new remote issue or completed
+implementation is implied. No previously planned setup/UI scope is deferred.
+
 > **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)
 > for `qcc_prep` at `647ffb7` supersedes older current-state summaries below.
 > Dated delivery, approval and live observations remain historical evidence.

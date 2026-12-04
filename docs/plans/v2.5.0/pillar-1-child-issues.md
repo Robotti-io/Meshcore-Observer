@@ -1,5 +1,17 @@
 # Pillar 1 child-issue register
 
+**Managed execution — 2026-11-30:** P1-16 is active under the user's requested
+worker/reviewer split, starting from `qcc_prep` at `54e5b05`. The
+[R1–R4 plan](pillar-1-issues/p1-16.md#implementation-plan--managed-closeout-2026-11-30)
+keeps current regression repairs and disposable evidence distinct from
+authorized deployed upgrade/RF/soak/CoreScope acceptance. No remaining
+criterion or remote tracking state is checked from worker assignment alone.
+Latest root coverage: **1,725 passed / one failed**, 122 files; lint/diff pass.
+The new actual SQLite-full error-preservation regression awaits the
+[explicit storage correction decision](pillar-1-validation-runbook.md#storage-fix-awaiting-approval).
+No Linux numeric, manual browser, deployed upgrade/RF/soak/CoreScope gate is
+complete, and no remote tracking update occurred.
+
 **Current branch — 2026-11-30:** P1-01–P1-15 deliverables are present in `qcc_prep`; P1-16/#37 remains incomplete. Latest regression failures and v27 upgrade/recovery, operational soak, representative browser/performance and exact downstream CoreScope provenance are release gates. Earlier October runtime/configuration observations below are historical; no live state was inspected in this review.
 
 > **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)

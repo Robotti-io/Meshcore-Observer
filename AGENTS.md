@@ -26,6 +26,12 @@
 
 - Use the structured logger in `src/logging/logger.js` with stable logical
   `source` values (see `docs/project_plan.spec.md` Section 8).
+- Approved HTTP logging exception: request records (`level: "http"`) are
+  emitted only at `PACKETCAPTURE_LOG_LEVEL=debug`; they are suppressed at
+  `info`, `warn`, and `error`. Successful dashboard requests do not emit
+  informational application events. Request failures still emit warnings;
+  explicitly emitted request-linked application events at `info`, `warn`,
+  or `error` bypass the configured threshold.
 - Never log JWTs, MQTT passwords, private keys, bearer tokens, or other
   session/authentication secrets. The logger auto-redacts known-sensitive
   metadata keys, but do not rely on that as the only safeguard — avoid

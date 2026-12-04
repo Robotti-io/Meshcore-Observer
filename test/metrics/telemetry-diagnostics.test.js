@@ -2,6 +2,7 @@ import { test, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createTelemetryFixture, telemetryDiagnostic, telemetryResult, telemetrySnapshot } from '../fixtures/telemetry-store.js';
+import { dropPostV23BotSchema } from '../fixtures/bot-downgrade.js';
 
 const fixtures = [];
 const fixture = () => { const f = createTelemetryFixture(); fixtures.push(f); return f; };
@@ -12,7 +13,7 @@ test('migrations 20 and 21 preserve telemetry and roll back a late index failure
   const f = fixture();
   f.store.recordTelemetryResult(telemetryResult(f.run)); f.close();
   const before = f.inspect(db => {
-    db.exec('DROP TABLE telemetry_request_diagnostics; PRAGMA user_version=19;');
+    db.exec(`${dropPostV23BotSchema} DROP TABLE telemetry_request_diagnostics; PRAGMA user_version=19;`);
     db.exec('CREATE INDEX idx_telemetry_diagnostics_target_time ON nodes(name);');
     return telemetrySnapshot(db);
   });
@@ -26,7 +27,7 @@ test('migrations 20 and 21 preserve telemetry and roll back a late index failure
   f.open();
   assert.equal(f.store.queryTelemetryRequestDiagnostics(range).total, 0);
   f.close(); f.inspect(db => {
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 26);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 27);
     assert.deepEqual(telemetrySnapshot(db), before);
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
     assert.equal(db.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE type='index' AND name LIKE 'idx_telemetry_diagnostics_%'").get().n, 2);

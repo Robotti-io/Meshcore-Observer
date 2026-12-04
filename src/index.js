@@ -284,53 +284,10 @@ async function main() {
   // this quiet-window clock and outbound reservation.
   radioManager.on('radio.packet', () => replyQueue.noteActivity());
 
-  const channelCommandCatalogs = new Map();
-  for (const botConfig of config.bots) {
-    if (botConfig.type === 'direct' || !botConfig.enabled) continue;
-    const triggers = channelCommandCatalogs.get(botConfig.channel) ?? [];
-    triggers.push(...botConfig.commands.map((command) => command.trigger));
-    channelCommandCatalogs.set(botConfig.channel, [...new Set(triggers)]);
-  }
-
-  const directBotsByName = new Map();
-  for (const botConfig of config.bots.filter((candidate) => candidate.type === 'direct')) {
-    const commandHandlers = createDefaultCommandHandlers({ nodeRegistry, statsReporter });
-    directBotsByName.set(botConfig.name, new DirectMessageBot({
-      radioManager,
-      botConfig,
-      logger,
-      store: metricsStore,
-      commandHandlers,
-      announceChannelMessage: ({ message, sender }) => {
-        const challengeBot = botsByName.get('qcc-secret-bot');
-        return challengeBot?.announceChallengeEvent({ message, sender }) ?? false;
-      }
-    }));
-  }
-  const directBotForLookup = directBotsByName.get('direct');
-
   const bots = config.bots.map((botConfig) => {
-    const commandDiscovery = botConfig.type !== 'direct'
-      && botConfig.commands.some((command) => command.kind === 'discovery')
-      ? {
-        store: metricsStore,
-        channel: botConfig.channel,
-        commandTriggers: channelCommandCatalogs.get(botConfig.channel) ?? [],
-        maxMessageBytes: botConfig.maxMessageBytes
-      }
-      : undefined;
-    const hintChallenge = botConfig.type !== 'direct'
-      && botConfig.commands.some((command) => command.kind === 'hint')
-      ? {
-        store: metricsStore,
-        channel: botConfig.channel,
-        commandTriggers: channelCommandCatalogs.get(botConfig.channel) ?? [],
-        maxMessageBytes: botConfig.maxMessageBytes
-      }
-      : undefined;
-    const commandHandlers = createDefaultCommandHandlers({ nodeRegistry, statsReporter, commandDiscovery, hintChallenge });
+    const commandHandlers = createDefaultCommandHandlers({ nodeRegistry, statsReporter });
     const bot = botConfig.type === 'direct'
-      ? directBotsByName.get(botConfig.name)
+      ? new DirectMessageBot({ radioManager, botConfig, logger, store: metricsStore, commandHandlers })
       : new ChannelBot({
         radioManager,
         botConfig,
@@ -338,9 +295,6 @@ async function main() {
         replyQueue,
         replySuppression,
         store: metricsStore,
-        lookupContactByAdvertisedName: directBotForLookup
-          ? (name, generation) => directBotForLookup.lookupContactByAdvertisedName(name, generation)
-          : undefined,
         getKnownRegionScopes: () => [...config.knownRegionScopes, ...metricsStore.getKnownRegionScopes()],
         nodeRegistry,
         statsReporter,

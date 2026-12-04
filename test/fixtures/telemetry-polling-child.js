@@ -35,6 +35,8 @@ let store, run, radio, closed = false, identity = observerPublicKey;
 let writeFault = fixture.writeFault ?? false, mode = fixture.mode ?? 'success';
 let pending = null, serverTimestamp = fixture.serverTimestamp ?? 100;
 const connections = [], writes = [], replies = [], publishTopics = [], localCalls = [], statusPayloads = [], statusReads = [];
+const scopeClears = [], zeroHopAdverts = [];
+const failedSaves = {};
 let statusMqtt, localUptime = 98765;
 const range = { start: 0, end: Number.MAX_SAFE_INTEGER };
 const record = value => appendFileSync(ledger, JSON.stringify(value) + '\n');
@@ -43,7 +45,7 @@ const crash = (boundary, component) => {
 };
 async function pump(ms = 0) {
   do {
-    const step = Math.min(ms, 1000); mock.timers.tick(step); ms -= step;
+    const step = Math.min(ms, 250); mock.timers.tick(step); ms -= step;
     for (let n = 0; n < 100; n++) { await Promise.resolve(); mock.timers.tick(0); }
   } while (ms > 0);
 }
@@ -85,6 +87,15 @@ TCPConnection.prototype.sendFloodAdvert = async () => {};
 TCPConnection.prototype.sendChannelTextMessage = async (channel, text) => { replies.push({ channel, text }); };
 TCPConnection.prototype.sign = async () => { localCalls.push('sign'); return new Uint8Array(64).fill(7); };
 TCPConnection.prototype.sendToRadioFrame = async function (bytes) {
+  // These local/default-scope startup operations are not telemetry queries.
+  if (bytes[0] === Constants.CommandCodes.SetFloodScope) {
+    if (bytes.length !== 2 || bytes[1] !== 0) throw Error('Fixture only permits device-default scope clearing');
+    scopeClears.push([...bytes]); feed([Constants.ResponseCodes.Ok], this); return;
+  }
+  if (bytes[0] === Constants.CommandCodes.SendSelfAdvert) {
+    if (bytes.length !== 2 || bytes[1] !== Constants.SelfAdvertTypes.ZeroHop) throw Error('Unexpected fixture advert command');
+    zeroHopAdverts.push([...bytes]); feed([Constants.ResponseCodes.Ok], this); return;
+  }
   const localStatus = observerStatusReply(bytes);
   if (localStatus) {
     statusReads.push([...bytes]);
@@ -152,7 +163,11 @@ for (const [method, componentOf] of [['completeTelemetryAuthentication', () => '
   const original = MetricsStore.prototype[method];
   MetricsStore.prototype[method] = function (input) {
     const component = componentOf(input); crash('before-completion', component);
-    if (writeFault && component === (fixture.faultComponent ?? 'sensors')) throw Error('PRIVATE-ONLY7');
+    if (writeFault && component === (fixture.faultComponent ?? 'sensors')) {
+      const outcome = component === 'guest-login' ? input.record : input.result.outcome;
+      failedSaves[component] = { completedAt: outcome.completedAt, receivedAt: outcome.receivedAt ?? null };
+      throw Error('PRIVATE-ONLY7');
+    }
     const result = original.call(this, input); if (result.completed) crash('after-completion', component); return result;
   };
 }
@@ -185,7 +200,7 @@ function variants() {
 }
 function snapshot() {
   return { now: Date.now(), runId: run.runId, instanceId: run.instanceId, radio: radio.getConnectionSnapshot(), writes,
-    replies, localCalls, publishTopics, statusPayloads, statusReads, runs: store.queryObserverRuns(range),
+    replies, localCalls, scopeClears, zeroHopAdverts, failedSaves, publishTopics, statusPayloads, statusReads, runs: store.queryObserverRuns(range),
     auth: store.queryTelemetryAuthenticationOutcomes(range), outcomes: store.queryTelemetryOutcomes(range),
     diagnostics: store.queryTelemetryRequestDiagnostics(range),
     observations: store.queryTelemetryObservations(range),

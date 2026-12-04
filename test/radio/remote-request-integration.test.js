@@ -62,7 +62,17 @@ async function rig({ kind = 'serial', actors = false, responseTimeoutMaxMs = 100
     connection.getChannels = async () => [{ channelIdx: 0, name: '#echo', secret: key }];
     connection.sendChannelTextMessage = vi.fn(async () => {});
     connection.sendFloodAdvert = vi.fn(async () => {});
+    connection.clearFloodScope = vi.fn(async () => {});
     connection.sign = vi.fn(async () => new Uint8Array(64).fill(7));
+    // The bounded application signer owns SDK response listeners directly;
+    // model the command writer boundary rather than the legacy SDK sign().
+    connection.sendCommandSignStart = vi.fn(async () => {
+      connection.emit(Constants.ResponseCodes.SignStart, { reserved: 0, maxSignDataLen: 4096 });
+    });
+    connection.sendCommandSignData = vi.fn(async () => connection.emit(Constants.ResponseCodes.Ok));
+    connection.sendCommandSignFinish = vi.fn(async () => {
+      connection.emit(Constants.ResponseCodes.Signature, { signature: new Uint8Array(64).fill(7) });
+    });
     connection.sendToRadioFrame = vi.fn(async bytes => {
       attempts.push({ at: clock.value, bytes: [...bytes] });
       if (connection.failWrite) throw Error('fixture raw exception must not enter logs');
@@ -272,7 +282,20 @@ for (const kind of ['serial', 'tcp']) test(`${kind}: bot, advert, signing and pa
   assert.deepEqual(connection.sendChannelTextMessage.mock.calls[0], [0, 'reply to Fixture']);
   f.store.requestFloodAdvert(f.clock.value); await f.tick(30); assert.equal(connection.sendFloodAdvert.mock.calls.length, 2);
   const auth = new LetsMeshAuth({ radioManager: f.radio, audience: 'fixture', logger: f.logger });
-  const token = await auth.createToken(); assert.equal(connection.sign.mock.calls.length, 1); assert.equal(token.split('.').length, 3);
+  const signing = auth.createToken();
+  // The real SDK emitter delivers callbacks on timers, including every signing
+  // phase, so advance the controlled clock while the command owns the radio.
+  await f.tick(10);
+  const token = await signing;
+  assert.equal(connection.sign.mock.calls.length, 0, 'authentication avoids the SDK helper with unbounded listener ownership');
+  assert.equal(connection.sendCommandSignStart.mock.calls.length, 1);
+  assert.equal(connection.sendCommandSignFinish.mock.calls.length, 1);
+  assert.equal(Buffer.concat(connection.sendCommandSignData.mock.calls.map(([chunk]) => chunk)).toString(), token.split('.').slice(0, 2).join('.'));
+  assert.equal(token.split('.').length, 3);
+  for (const response of [Constants.ResponseCodes.Ok, Constants.ResponseCodes.Err,
+    Constants.ResponseCodes.SignStart, Constants.ResponseCodes.Signature]) {
+    assert.equal(connection.eventListenersMap.get(response)?.length ?? 0, 0, 'signing owns no response listeners after completion');
+  }
   assert.equal(await f.radio.runCommand(() => 'local query'), 'local query'); assert.equal(settled, false);
   const keys = ['RSSI', 'SNR', 'direction', 'hash', 'len', 'origin', 'origin_id', 'packet_type', 'payload_len', 'raw', 'route', 'timestamp', 'type'].sort();
   for (const [topic, serialized, options] of f.publications) {

@@ -251,7 +251,7 @@ test('queryReplyOutcomeTotals sums every outcome across every bot, within the re
   // Outside the queried window below - must not be counted.
   seedResolvedReply(store, { botName: 'echo', trigger: '!echo', status: 'sent', resolvedAt: 999_999_999 });
 
-  assert.deepEqual(store.queryReplyOutcomeTotals({ start: 0, end: 10_000 }), { sent: 2, failed: 1, expired: 2, cancelled: 1 });
+  assert.deepEqual(store.queryReplyOutcomeTotals({ start: 0, end: 10_000 }), { sent: 2, failed: 1, expired: 2, cancelled: 1, 'delivery-unknown': 0 });
   store.close();
 });
 
@@ -259,14 +259,14 @@ test('queryReplyOutcomeTotals excludes still-pending items (only resolved status
   const store = openStore();
   store.enqueueReplyItem(baseReplyQueueItem({ enqueuedAt: 1_000, expiresAt: 61_000 }));
 
-  assert.deepEqual(store.queryReplyOutcomeTotals({ start: 0, end: 10_000 }), { sent: 0, failed: 0, expired: 0, cancelled: 0 });
+  assert.deepEqual(store.queryReplyOutcomeTotals({ start: 0, end: 10_000 }), { sent: 0, failed: 0, expired: 0, cancelled: 0, 'delivery-unknown': 0 });
   store.close();
 });
 
 test('queryReplyOutcomeTotals returns all-zero counts when nothing was resolved in the window', () => {
   const store = openStore();
   seedResolvedReply(store, { botName: 'echo', trigger: '!echo', status: 'sent', resolvedAt: 999_999_999 });
-  assert.deepEqual(store.queryReplyOutcomeTotals({ start: 0, end: 10_000 }), { sent: 0, failed: 0, expired: 0, cancelled: 0 });
+  assert.deepEqual(store.queryReplyOutcomeTotals({ start: 0, end: 10_000 }), { sent: 0, failed: 0, expired: 0, cancelled: 0, 'delivery-unknown': 0 });
   store.close();
 });
 
@@ -479,7 +479,7 @@ test('enqueueReplyItem persists a pending item, reflected in countPendingReplyIt
   store.close();
 });
 
-test('stores hostile attendee names, command text, and answer text as inert SQL values', () => {
+test('stores hostile sender names, command text, and reply text as inert SQL values', () => {
   const store = openStore();
   const trigger = "!'; DROP TABLE bot_replies;--";
   const sender = "Attendee'); DELETE FROM bot_command_discoveries;--";
@@ -495,10 +495,53 @@ test('stores hostile attendee names, command text, and answer text as inert SQL 
   assert.equal(pending.trigger, trigger);
   assert.equal(pending.sender, sender);
   assert.deepEqual(JSON.parse(pending.handlerStateJson).data, { answerText });
-  assert.deepEqual(store.getDiscoveredBotCommands({ channel: '#echo' }), [trigger]);
   assert.equal(store.countPendingReplyItems(), 1);
   assert.equal(store.hasCompletedDirectWelcome('A'.repeat(64)), false);
   store.close();
+});
+
+test('empty channel names are rejected before a reply is persisted', () => {
+  const store = openStore();
+  try {
+    assert.throws(() => store.enqueueReplyItem(baseReplyQueueItem({ channel: '' })), /Invalid bot interaction/);
+    assert.equal(store.countPendingReplyItems(), 0);
+    assert.equal(store.peekOldestPendingReplyItem(), null);
+  } finally { store.close(); }
+});
+
+test('retired conference history survives reopening and ordinary replies no longer update it', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'meshcore-retired-history-'));
+  const dbPath = join(dir, 'metrics.db');
+  let store;
+  const tables = ['qcc_tomb_players', 'bot_hint_cooldowns', 'bot_command_discoveries', 'bot_command_list_cooldowns'];
+  function history() {
+    const db = new DatabaseSync(dbPath);
+    try {
+      return Object.fromEntries(tables.map(table => [table, db.prepare(`SELECT * FROM ${table}`).all()]));
+    } finally { db.close(); }
+  }
+  try {
+    store = new MetricsStore({ dbPath });
+    store.close(); store = null;
+    const db = new DatabaseSync(dbPath);
+    try {
+      db.prepare('INSERT INTO qcc_tomb_players VALUES (?,1,1000,NULL)').run('A'.repeat(64));
+      db.exec(`INSERT INTO bot_hint_cooldowns VALUES ('#legacy',1000);
+        INSERT INTO bot_command_discoveries VALUES ('#legacy','!old',1000);
+        INSERT INTO bot_command_list_cooldowns VALUES ('#legacy',1000)`);
+    } finally { db.close(); }
+    const before = history();
+    store = new MetricsStore({ dbPath });
+    store.enqueueReplyItem(baseReplyQueueItem());
+    assert.equal(store.countPendingReplyItems(), 1);
+    store.close(); store = null;
+    assert.deepEqual(history(), before);
+    store = new MetricsStore({ dbPath });
+    assert.equal(store.countPendingReplyItems(), 1);
+  } finally {
+    store?.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('peekOldestPendingReplyItem returns null and changes nothing when the table is empty', () => {
@@ -771,50 +814,6 @@ test('creates the db file\'s parent directory, and reopening it later re-runs mi
   }
 });
 
-test('persists direct challenge progress and the hourly hint cooldown across store restarts', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'meshcore-tomb-challenge-'));
-  const dbPath = join(dir, 'metrics.db');
-  const contactFingerprint = 'A'.repeat(64);
-  let store;
-  try {
-    store = new MetricsStore({ dbPath });
-    assert.equal(store.getDirectChallengeProgress(contactFingerprint), null);
-    assert.equal(store.startDirectChallenge({ contactFingerprint, startedAt: 1000 }), true);
-    assert.equal(store.advanceDirectChallengeProgress({
-      contactFingerprint,
-      expectedQuestionIndex: 0,
-      nextQuestionIndex: 1,
-      updatedAt: 2000,
-      completedAt: null
-    }), true);
-    assert.equal(store.advanceDirectChallengeProgress({
-      contactFingerprint,
-      expectedQuestionIndex: 0,
-      nextQuestionIndex: 2,
-      updatedAt: 3000,
-      completedAt: null
-    }), false);
-    assert.deepEqual(store.reserveBotHintCooldown({
-      channel: '#thetomb', requestedAt: 4000, cooldownMs: 60 * 60 * 1000
-    }), { allowed: true, retryAfterMs: 0 });
-    store.close();
-
-    store = new MetricsStore({ dbPath });
-    assert.deepEqual(store.getDirectChallengeProgress(contactFingerprint), {
-      contactFingerprint, questionIndex: 1, updatedAt: 2000, completedAt: null
-    });
-    assert.deepEqual(store.reserveBotHintCooldown({
-      channel: '#thetomb', requestedAt: 5000, cooldownMs: 60 * 60 * 1000
-    }), { allowed: false, retryAfterMs: 3_599_000 });
-    assert.deepEqual(store.reserveBotHintCooldown({
-      channel: '#thetomb', requestedAt: 3_604_000, cooldownMs: 60 * 60 * 1000
-    }), { allowed: true, retryAfterMs: 0 });
-  } finally {
-    store?.close();
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 test('migrates a v5 database without losing pending replies or resolved reply history', () => {
   const dir = mkdtempSync(join(tmpdir(), 'meshcore-metrics-v5-'));
   const dbPath = join(dir, 'metrics.sqlite3');
@@ -882,7 +881,7 @@ test('migrates a v5 database without losing pending replies or resolved reply hi
     store.close();
 
     const migratedDb = new DatabaseSync(dbPath);
-    assert.equal(migratedDb.prepare('PRAGMA user_version').get().user_version, 26);
+    assert.equal(migratedDb.prepare('PRAGMA user_version').get().user_version, 27);
     const columns = migratedDb.prepare('PRAGMA table_info(bot_replies)').all().map((column) => column.name);
     assert.ok(columns.includes('handler_state_json'));
     assert.ok(!columns.includes('lookup_outcome'));
@@ -908,11 +907,6 @@ test('migration 8 converts a v7 reply table and preserves lifecycle queries and 
       DROP TABLE advert_events;
       DROP TABLE advert_fingerprints;
       DROP TABLE nodes;
-      DROP TABLE bot_hint_cooldowns;
-      DROP TABLE qcc_tomb_players;
-      DROP TABLE bot_command_list_cooldowns;
-      DROP TABLE bot_command_discoveries;
-      DROP TABLE direct_welcome_contacts;
       CREATE TABLE nodes (public_key_hex TEXT PRIMARY KEY,name TEXT NOT NULL,type TEXT,
         first_heard_at INTEGER NOT NULL,last_heard_at INTEGER NOT NULL);
       DROP INDEX idx_bot_replies_status_enqueued;
@@ -970,7 +964,7 @@ test('migration 8 converts a v7 reply table and preserves lifecycle queries and 
     migratedStore.close();
 
     const migratedDb = new DatabaseSync(dbPath);
-    assert.equal(migratedDb.prepare('PRAGMA user_version').get().user_version, 26);
+    assert.equal(migratedDb.prepare('PRAGMA user_version').get().user_version, 27);
     const columns = migratedDb.prepare('PRAGMA table_info(bot_replies)').all().map(({ name }) => name);
     assert.deepEqual(columns, [
       'id', 'bot_name', 'channel', 'trigger', 'sender', 'hop_count', 'path', 'hash', 'handler_state_json',

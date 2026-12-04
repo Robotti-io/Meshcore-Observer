@@ -1,5 +1,15 @@
 # Feature: Enhanced Bots
 
+**Operator follow-up — 2026-12-02:** All five new testing follow-ups remain in
+v2.5.0. The [DM routing, contextual help and contact-priority plan](feat-dm-routing-help-and-contact-priority.md)
+records the confirmed hardcoded sender-name bug and the revised long-term
+policy: preserve usable routes, allow three routed attempts with ACK deadlines,
+then at most one private flood (or that fallback when no usable route exists).
+This revises the older no-retry-after-missing-ACK policy; concrete implementation
+contracts remain under review. The linked [telemetry opt-in plan](feat-repeater-opt-in-telemetry.md)
+owns per-repeater enablement and manual routes. No implementation or deferral is
+claimed by these planning records.
+
 > **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)
 > for `qcc_prep` at `647ffb7` supersedes older current-state summaries below.
 > Dated delivery, approval and live observations remain historical evidence.
@@ -1252,7 +1262,7 @@ The implementation should achieve this while preserving the stable command-handl
 | --- | --- | --- |
 | T1–T2 | Research delivered; decisions accepted 2026-11-01 | Verify current SDK/firmware capabilities and reconcile later policy differences. |
 | T3–T7 | Implemented | Preserve identity/targeting/lifecycle/suppression/scope invariants while restoring current regression checks. |
-| T8 | Partial | Align tests with persistent scope; validate all default-scope consumers, failure/recovery and hardware behavior. |
+| T8 | Partial | Persistent-scope/default-scope and no-op radio-guard fixtures now pass; hardware, uncertain-session and combined-workload acceptance remain. |
 | T9–T10 | Partial QCC implementation | Complete durable private queue/airtime policy and resolve contact-route reset versus preservation. |
 | T11 | Incomplete | Produce/correlate private destination ACKs, bounded deadlines and recovery evidence. |
 | T12 | Pending | Record the topology/private-routing research decision, including a supported no-integration outcome if appropriate. |
@@ -1422,7 +1432,7 @@ update; no live hardware validation was performed in this change.
 - T1/P3-01 source research is delivered and T2/P3-02 policy was accepted on 2026-11-01. Remote tracker state was not verified in this review; later source/firmware changes still require current capability validation.
 - Accepted policy defines identity, satisfaction, commitment, recovery, privacy and retry/fallback. Reconcile the later persistent-scope direction and QCC route-reset/durable-delivery differences before claiming private/scoped acceptance.
 - `package.json` declares `@liamcottle/meshcore.js` `^1.15.1`; lockfile and installed package resolve 1.15.1, while Observer remains 2.4.0. Historical research used 1.15.0; current firmware/client acceptance remains unverified.
-- T7/P3-07 per-command scope/fallback is implemented and snapshotted. T8/P3-08 remains incomplete: tests still expect post-send restoration, while current code retains scope until the next sender replaces/clears it; mixed-consumer failure/recovery and hardware validation remain. Explicit unscoped mode fails closed.
+- T7/P3-07 per-command scope/fallback is implemented and snapshotted. T8/P3-08 remains incomplete: the managed execution corrected obsolete post-send-restoration and no-op guard fixtures while preserving persistent scope; focused tests pass. Hardware, uncertain-session and full combined-workload acceptance remain. Explicit unscoped mode fails closed.
 - Adding lifecycle fields/states requires explicit storage approval. Changing metrics HTTP/API shapes requires explicit public-API approval. Planning these changes does not authorize them.
 - P3-12 may conclude “no integration”; private delivery should use verified Companion contact routing independently of topology assistance.
 - P3-14 hardware/RF and runtime restart scenarios are operational work and require their separately authorized scope.

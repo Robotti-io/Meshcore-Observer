@@ -121,6 +121,7 @@ test('real entrypoint refreshes retained observer hardware status on broker reco
   assert.equal(status.repeat, true); assert.equal(status.client_version, '2.4.0');
   assert.deepEqual(status.stats, { uptime_secs: 98765, battery_mv: 4123, noise_floor: -118 });
   assert.deepEqual(initial.statusReads, [[22, 3], [56, 0], [56, 1]]);
+  assert.deepEqual(initial.scopeClears, [[Constants.CommandCodes.SetFloodScope, 0]]);
   assert.deepEqual(initial.writes, []);
   const updated = await child.ask({ action: 'broker-connect' });
   assert.equal(updated.statusPayloads.length, 2); assert.equal(updated.statusPayloads[1].stats.uptime_secs, 98766);
@@ -265,8 +266,11 @@ test('failed terminal save pauses all collection, local retry retains original t
   const f = environment({ components: onlySensors }), child = await launch(f, { writeFault: true }); await due(child);
   await child.ask({ action: 'tick', ms: 20000 }); const failed = await child.ask({ action: 'tick', ms: 10000 });
   assert.equal(failed.outcomes.total, 0); const paused = await child.ask({ action: 'tick', ms: 20000 }); assert.equal(physical(paused).length, 2);
+  assert.deepEqual(paused.failedSaves, failed.failedSaves, 'local retries retain original completion evidence');
   await child.ask({ action: 'mode', writeFault: false }); const saved = await child.ask({ action: 'tick', ms: 1000 });
-  assert.equal(saved.outcomes.outcomes[0].completedAt, failed.now); assert.equal(saved.outcomes.outcomes[0].receivedAt, failed.now);
+  assert.equal(saved.outcomes.outcomes[0].completedAt, failed.failedSaves.sensors.completedAt);
+  assert.equal(saved.outcomes.outcomes[0].receivedAt, failed.failedSaves.sensors.receivedAt);
+  assert.ok(saved.outcomes.outcomes[0].completedAt < saved.now, 'saved time precedes the later successful retry');
   const ended = await child.stop(); assert.doesNotMatch(ended.output, /PRIVATE-ONLY7/);
   assert.match(readFileSync(child.ledger, 'utf8'), /"closedRun":"clean"/);
 });
@@ -323,9 +327,12 @@ for (const recover of [true, false]) test(`real auth persistence failure ${recov
   const f = environment({ components: onlySensors }), child = await launch(f, { writeFault: true, faultComponent: 'guest-login' }); await due(child);
   const failed = await child.ask({ action: 'tick', ms: 20000 }); assert.equal(failed.auth.outcomes.length, 0);
   const paused = await child.ask({ action: 'tick', ms: 20000 }); assert.equal(physical(paused).length, 1); assert.equal(paused.outcomes.total, 0);
+  assert.deepEqual(paused.failedSaves, failed.failedSaves, 'authentication persistence retries do not retime the terminal');
   if (recover) {
     await child.ask({ action: 'mode', writeFault: false }); const saved = await child.ask({ action: 'tick', ms: 1000 });
-    assert.equal(saved.auth.outcomes.length, 1); assert.equal(saved.auth.outcomes[0].record.completedAt, failed.now);
+    assert.equal(saved.auth.outcomes.length, 1);
+    assert.equal(saved.auth.outcomes[0].record.completedAt, failed.failedSaves['guest-login'].completedAt);
+    assert.ok(saved.auth.outcomes[0].record.completedAt < saved.now, 'auth terminal retains original time on successful retry');
     assert.equal(saved.outcomes.total, 0); assert.equal(physical(saved).length, 1);
     const ended = await child.stop(); assert.doesNotMatch(ended.output, /PRIVATE-ONLY7/);
   } else {

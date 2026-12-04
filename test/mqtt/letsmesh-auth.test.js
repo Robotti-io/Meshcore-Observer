@@ -1,6 +1,9 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { Constants } from '@liamcottle/meshcore.js';
 import { LetsMeshAuth, LetsMeshAuthError } from '../../src/mqtt/letsmesh-auth.js';
+import { SIGN_COMMAND_TIMEOUT_MS } from '../../src/radio/companion-signing.js';
 
 function base64urlDecode(segment) {
   const padded = segment.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (segment.length % 4)) % 4);
@@ -32,17 +35,32 @@ const FAKE_SIGNATURE = Buffer.from('aa'.repeat(64), 'hex'); // 64 bytes, all 0xa
 
 function fakeRadioManager({ connected = true, signImpl = async () => FAKE_SIGNATURE } = {}) {
   const signCalls = [];
+  const connections = [];
+  const commandOptions = [];
   return {
     signCalls,
+    connections,
+    commandOptions,
     getDeviceInfo: () => (connected ? { publicKey: 'deadbeef', name: 'Test Node' } : null),
-    runCommand: async (fn) => {
-      const connection = {
-        sign: async (data) => {
-          signCalls.push(data);
-          return signImpl(data);
-        }
+    runCommand: async (fn, options) => {
+      commandOptions.push(options);
+      const connection = new EventEmitter();
+      const chunks = [];
+      connection.sendCommandSignStart = async () => {
+        connection.emit(Constants.ResponseCodes.SignStart, { reserved: 0, maxSignDataLen: 8192 });
       };
-      return fn(connection);
+      connection.sendCommandSignData = async (data) => {
+        chunks.push(Buffer.from(data));
+        connection.emit(Constants.ResponseCodes.Ok);
+      };
+      connection.sendCommandSignFinish = async () => {
+        const data = Buffer.concat(chunks);
+        signCalls.push(data);
+        const signature = await signImpl(data);
+        connection.emit(Constants.ResponseCodes.Signature, { signature });
+      };
+      connections.push(connection);
+      return fn(connection, { signal: new AbortController().signal });
     }
   };
 }
@@ -72,6 +90,8 @@ test('createToken builds the LetsMesh-specific header, uppercases publicKey, and
   // not something else (e.g. a pre-hash).
   assert.equal(radioManager.signCalls.length, 1);
   assert.equal(Buffer.from(radioManager.signCalls[0]).toString('utf8'), signingInput);
+  assert.deepEqual(radioManager.commandOptions, [{ timeoutMs: SIGN_COMMAND_TIMEOUT_MS }]);
+  assert.equal(radioManager.connections[0].eventNames().length, 0, 'signing listeners must be removed after completion');
 });
 
 test('omits aud/owner/email/client claims when not configured, includes them when configured', async () => {
@@ -137,6 +157,19 @@ test('propagates on-device signing failure as LetsMeshAuthError without caching 
 
   await assert.rejects(auth.createToken(), LetsMeshAuthError);
   assert.equal(auth.getExpiration(), null);
+  assert.equal(radioManager.connections[0].eventNames().length, 0, 'failed signing must release all response listeners');
+});
+
+test('a later Companion OK cannot restart a finished signing transaction', async () => {
+  const radioManager = fakeRadioManager();
+  const auth = new LetsMeshAuth({ radioManager, logger: silentLogger() });
+  await auth.createToken();
+
+  radioManager.connections[0].emit(Constants.ResponseCodes.Ok);
+  await Promise.resolve();
+
+  assert.equal(radioManager.signCalls.length, 1);
+  assert.equal(radioManager.connections[0].eventNames().length, 0);
 });
 
 test('never logs the token or signature, only metadata', async () => {

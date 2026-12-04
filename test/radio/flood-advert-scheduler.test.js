@@ -15,9 +15,9 @@ async function waitFor(predicate, timeoutMs = 1000) {
   }
 }
 
-function makeRig({ intervalHours = 0, quietMs = 0, now = () => Date.now(), sendFloodAdvert = async () => {}, schedulerLogger = logger } = {}) {
+function makeRig({ intervalHours = 0, quietMs = 0, now = () => Date.now(), sendFloodAdvert = async () => {}, clearFloodScope = async () => {}, schedulerLogger = logger } = {}) {
   const radioManager = new EventEmitter();
-  radioManager.runCommand = (fn) => fn({ sendFloodAdvert });
+  radioManager.runCommand = (fn) => fn({ sendFloodAdvert, clearFloodScope });
   const store = new MetricsStore({ dbPath: ':memory:' });
   const airtimeCoordinator = new AirtimeCoordinator({ quietMs, now });
   radioManager.on('radio.packet', () => airtimeCoordinator.noteActivity());
@@ -63,6 +63,46 @@ test('requests one startup flood advert after connection and waits for quiet air
     await waitFor(() => sent === 1);
     await waitFor(() => rig.store.getFloodAdvertState().lastSentAt !== null);
     assert.equal(rig.store.getFloodAdvertState().lastSentAt, 200);
+  });
+});
+
+test('clears a channel scope before each device-default flood advert', async () => {
+  let nowMs = 1_000;
+  const operations = [];
+  await withRig({
+    intervalHours: 1,
+    now: () => nowMs,
+    clearFloodScope: async () => operations.push('clear'),
+    sendFloodAdvert: async () => operations.push('advert')
+  }, async rig => {
+    rig.scheduler.start();
+    rig.radioManager.emit('radio.connected');
+    await waitFor(() => rig.store.getFloodAdvertState().lastSentAt !== null);
+    nowMs = rig.store.getFloodAdvertState().nextDueAt;
+    await waitFor(() => operations.length === 4);
+    assert.deepEqual(operations, ['clear', 'advert', 'clear', 'advert']);
+  });
+});
+
+test('a rejected scope clear prevents a flood advert and records an unsuccessful attempt', async () => {
+  let sent = 0;
+  let clears = 0;
+  const warnings = [];
+  await withRig({
+    clearFloodScope: async () => { clears += 1; throw new Error('scope clear rejected'); },
+    sendFloodAdvert: async () => { sent += 1; },
+    schedulerLogger: { info() {}, error() {}, warn: (...args) => warnings.push(args) }
+  }, async rig => {
+    rig.scheduler.start();
+    rig.radioManager.emit('radio.connected');
+    await waitFor(() => warnings.length === 1);
+    assert.equal(sent, 0);
+    assert.equal(clears, 1);
+    assert.equal(rig.store.getFloodAdvertState().lastSentAt, null);
+    assert.equal(rig.store.getFloodAdvertState().status, 'idle');
+    assert.equal(warnings[0][2].error, 'scope clear rejected');
+    await vi.advanceTimersByTimeAsync(20);
+    assert.equal(clears, 1, 'failed startup-only clearing must not enter an immediate retry loop');
   });
 });
 

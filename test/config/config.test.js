@@ -273,8 +273,10 @@ test('invalid explicit direct-heard windows fail configuration instead of silent
   }
 });
 
-test('accepts startup-only and 47-to-168-hour flood advert intervals', () => {
+test('accepts startup-only and whole-hour flood advert intervals from 1 through 168', () => {
   assert.equal(loadConfig(baseEnv({ PACKETCAPTURE_FLOOD_ADVERT_INTERVAL_HOURS: '0' })).floodAdvert.intervalHours, 0);
+  assert.equal(loadConfig(baseEnv({ PACKETCAPTURE_FLOOD_ADVERT_INTERVAL_HOURS: '1' })).floodAdvert.intervalHours, 1);
+  assert.equal(loadConfig(baseEnv({ PACKETCAPTURE_FLOOD_ADVERT_INTERVAL_HOURS: '46' })).floodAdvert.intervalHours, 46);
   assert.equal(loadConfig(baseEnv({ PACKETCAPTURE_FLOOD_ADVERT_INTERVAL_HOURS: '47' })).floodAdvert.intervalHours, 47);
   assert.equal(loadConfig(baseEnv({ PACKETCAPTURE_FLOOD_ADVERT_INTERVAL_HOURS: '168' })).floodAdvert.intervalHours, 168);
 });
@@ -295,8 +297,8 @@ test('rejects invalid observer status refresh intervals', () => {
   }
 });
 
-test('rejects flood advert intervals below 47 hours except zero and above 168 hours', () => {
-  for (const value of ['-1', '1', '2', '3', '46', '169', '47.5', 'hourly']) {
+test('rejects negative, fractional, nonnumeric and over-168-hour flood advert intervals', () => {
+  for (const value of ['-1', '169', '0.5', '47.5', 'hourly']) {
     assert.throws(
       () => loadConfig(baseEnv({ PACKETCAPTURE_FLOOD_ADVERT_INTERVAL_HOURS: value })),
       ConfigError,

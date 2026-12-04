@@ -1,5 +1,33 @@
 # Pillar 3 policy decisions — P3-02 / #53
 
+**Later scope decision — 2026-12-02:** The operator requested retirement of QCC
+capabilities from the application itself. Challenge/hint/command-hunt/channel
+onboarding behavior is removed in the current uncommitted implementation; ordinary
+commands and generic DM welcome remain. Old conference database history and
+migrations are preserved. The DM sender-name correction is implemented. Telemetry
+enrollment and route editing must use the web UI with database persistence;
+configuration-file enrollment is excluded. Routing/ACK policy below remains
+planned work. See the two feature follow-up plans for current task scope.
+
+## Revised DM product direction — 2026-12-02
+
+The operator selected **three routed attempts with destination-ACK deadlines,
+then at most one private flood attempt**, with the single private fallback also
+available if no usable route can be established. This revises the earlier
+prohibition on retry after a missing destination ACK. It does not authorize
+public-channel fallback or retries after uncertain local command acceptance.
+The [DM/help/contact implementation plan](feat-dm-routing-help-and-contact-priority.md)
+defines the required capability, durable lifecycle, privacy, ACK correlation and
+contact-priority work before implementation. Timeout/backoff/TTL and exact wire
+retry identity remain task-level decisions; no runtime policy changed here.
+
+All five new follow-ups are included in v2.5.0, including contextual help and
+[per-repeater manual-route telemetry](feat-repeater-opt-in-telemetry.md).
+Earlier policy tables below remain dated decisions and must be read with these
+revisions and the persistent-scope direction. The old statement that current
+tests expect post-send scope restoration is superseded by the repaired fixtures
+recorded in branch-status.md and P3-08; hardware acceptance remains incomplete.
+
 ## Later implementation direction and unresolved differences — 2026-11-30
 
 The accepted 2026-11-01 policy below is retained as its decision record. Later operator direction on 2026-11-18 supersedes post-send scope restoration: accepted channel scope persists until the next sender sets a region or clears to device default. Align the older worked examples and implementation gates with that direction during #59; current tests still expect restoration.

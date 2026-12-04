@@ -27,7 +27,7 @@ test('refuses a compatible-looking newer schema before configuration or data wri
 
   assert.throws(() => fixture.open(), error => {
     assert.equal(error.code, 'OBSERVER_DATABASE_NEWER_SCHEMA');
-    assert.match(error.message, /schema 999 is newer than supported schema 23/);
+    assert.match(error.message, /schema 999 is newer than supported schema 27/);
     assert.match(error.message, /compatible Observer version or restore a compatible backup/);
     return true;
   });

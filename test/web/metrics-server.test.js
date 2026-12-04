@@ -13,6 +13,20 @@ import { createLogger } from '../../src/logging/logger.js';
 
 const WEB_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'web');
 
+function captureStructuredLogs() {
+  const lines = [];
+  const originals = { log: console.log, error: console.error, debug: console.debug };
+  for (const method of Object.keys(originals)) {
+    console[method] = line => lines.push(JSON.parse(line));
+  }
+  return {
+    lines,
+    restore() {
+      for (const [method, original] of Object.entries(originals)) console[method] = original;
+    }
+  };
+}
+
 function fakeLogger() {
   const warnings = [];
   const logger = {
@@ -215,7 +229,7 @@ test('GET /api/metrics/dashboard overview aggregates persisted data and computes
         { packetTypeBucket: 'txtMsg', total: 2 }
       ]
     });
-    assert.deepEqual(body.data.replies.outcomes, { sent: 1, failed: 0, expired: 1, cancelled: 0 });
+    assert.deepEqual(body.data.replies.outcomes, { sent: 1, failed: 0, expired: 1, cancelled: 0, 'delivery-unknown': 0 });
     assert.deepEqual(body.data.brokers, [{ brokerId: 'okimesh', sent: 7, skipped: 2, failed: 1 }]);
     assert.deepEqual(body.data.repeaters, { added: 1, updated: 1 });
     assert.deepEqual(body.data.comparison, { start: 11000, end: 21000, durationMs: 10000 });
@@ -266,7 +280,7 @@ test('GET /api/metrics/dashboard supports every view and omits comparisons for t
 
     const bots = await (await fetch(`${baseUrl}/api/metrics/dashboard?view=bots&start=21000&end=31000`)).json();
     assert.equal(bots.view, 'bots');
-    assert.deepEqual(bots.data.replyOutcomes, { sent: 1, failed: 0, expired: 1, cancelled: 0 });
+    assert.deepEqual(bots.data.replyOutcomes, { sent: 1, failed: 0, expired: 1, cancelled: 0, 'delivery-unknown': 0 });
     assert.deepEqual(bots.data.bots, [{
       botName: 'echo',
       commands: [{ trigger: '!echo', count: 1 }, { trigger: '!test', count: 0 }],
@@ -295,7 +309,7 @@ test('GET /api/metrics/reply-queue reports outcome totals summed across every bo
     const body = await res.json();
     assert.equal(body.start, 0);
     assert.equal(body.end, 10000);
-    assert.deepEqual(body.totals, { sent: 2, failed: 1, expired: 1, cancelled: 1 });
+    assert.deepEqual(body.totals, { sent: 2, failed: 1, expired: 1, cancelled: 1, 'delivery-unknown': 0 });
   });
 });
 
@@ -980,17 +994,16 @@ test('failed bind leaves no sampler listener and the same instance can retry cle
   }
 });
 
-test('every response has native security headers and valid requests emit linked application logs at error threshold', async () => {
-  const lines = [];
-  const originalLog = console.log, originalError = console.error;
-  console.log = line => lines.push(JSON.parse(line));
-  console.error = line => lines.push(JSON.parse(line));
+test.each(['debug', 'info', 'warn', 'error'])('every response has security headers and routine requests emit only debug-enabled HTTP records at %s threshold', async (level) => {
+  const capture = captureStructuredLogs();
+  const statuses = [];
   try {
-    await withServer({ logger: createLogger({ level: 'error' }) }, async baseUrl => {
+    await withServer({ logger: createLogger({ level }) }, async baseUrl => {
       for (const path of ['/', '/dashboard.css', '/dashboard-requests.js', '/api/metrics?password=DO-NOT-LOG',
-        '/api/metrics/history?range=bad', '/unknown']) {
+        '/api/metrics/history?range=bad', '/unknown/DO-NOT-LOG']) {
         const response = await fetch(baseUrl + path, { headers: { Host: 'untrusted.example' } });
         await response.text();
+        statuses.push(response.status);
         const csp = response.headers.get('content-security-policy');
         assert.match(csp, /default-src 'none'/);
         assert.match(csp, /script-src 'self' https:\/\/cdn\.jsdelivr\.net\/npm\/chart\.js@4\.4\.4\/dist\/chart\.umd\.js/);
@@ -1003,37 +1016,95 @@ test('every response has native security headers and valid requests emit linked 
       const controller = new AbortController();
       const stream = await fetch(baseUrl + '/api/metrics/stream', { signal: controller.signal });
       await stream.body.getReader().read();
+      statuses.push(stream.status);
       controller.abort();
     });
-  } finally { console.log = originalLog; console.error = originalError; }
+  } finally { capture.restore(); }
+  const { lines } = capture;
   const requestRecords = lines.filter(line => line.level === 'http');
-  assert.equal(requestRecords.length, 7);
+  assert.equal(requestRecords.length, level === 'debug' ? 7 : 0);
+  assert.deepEqual(statuses, [200, 200, 200, 200, 400, 404, 200]);
+  const applicationRecords = lines.filter(line => line.reqInfo && line.level !== 'http');
+  assert.equal(applicationRecords.length, 0, 'routine requests must not generate application log noise');
+  assert.equal(new Set(requestRecords.map(record => record.reqInfo.requestID)).size, requestRecords.length);
   for (const record of requestRecords) {
     assert.match(record.reqInfo.requestID, /^[0-9a-f-]{36}$/);
     assert.notEqual(record.reqInfo.hostname, 'untrusted.example');
     const linked = lines.filter(line => line.reqInfo?.requestID === record.reqInfo.requestID);
-    assert.equal(linked[0].level, 'http');
-    if (['/', '/dashboard.css', '/dashboard-requests.js', '/api/metrics'].includes(record.reqInfo.path)
-      && linked.length > 1) assert.equal(linked[1].level, 'info');
+    assert.deepEqual(linked.map(line => line.level), ['http']);
+    assert.equal(record.source, 'services.metricsUi');
   }
   assert.doesNotMatch(JSON.stringify(lines), /DO-NOT-LOG|untrusted\.example/);
 });
 
+test.each(['debug', 'info', 'warn', 'error'])('unexpected request failure emits a linked warning at %s threshold and preserves subsequent requests', async (level) => {
+  const capture = captureStructuredLogs();
+  const normalHealth = fakeServiceHealth();
+  let failSnapshot = false;
+  const serviceHealth = {
+    snapshot() {
+      if (failSnapshot) throw new Error('synthetic snapshot failure');
+      return normalHealth.snapshot();
+    }
+  };
+  try {
+    await withServer({ logger: createLogger({ level }), serviceHealth }, async baseUrl => {
+      failSnapshot = true;
+      const failed = await fetch(baseUrl + '/api/metrics');
+      assert.equal(failed.status, 500);
+      assert.deepEqual(await failed.json(), { error: 'internal error' });
+      failSnapshot = false;
+      const recovered = await fetch(baseUrl + '/api/metrics');
+      assert.equal(recovered.status, 200);
+      await recovered.json();
+    });
+  } finally { capture.restore(); }
+  const records = capture.lines.filter(line => line.level === 'http');
+  assert.equal(records.length, level === 'debug' ? 2 : 0);
+  const applicationRecords = capture.lines.filter(line => line.reqInfo && line.level !== 'http');
+  assert.deepEqual(applicationRecords.map(line => line.level), ['warn']);
+  const [failed] = applicationRecords;
+  assert.equal(failed.source, 'services.metricsUi');
+  assert.match(failed.reqInfo.requestID, /^[0-9a-f-]{36}$/);
+  const failedLogs = capture.lines.filter(line => line.reqInfo?.requestID === failed.reqInfo.requestID);
+  assert.deepEqual(failedLogs.map(line => line.level), level === 'debug' ? ['http', 'warn'] : ['warn']);
+  assert.equal(failed.message, 'unexpected error handling a dashboard request');
+  assert.equal(failed.meta.error, 'synthetic snapshot failure');
+  if (level === 'debug') {
+    assert.deepEqual(failed.reqInfo, records[0].reqInfo);
+    assert.notEqual(records[0].reqInfo.requestID, records[1].reqInfo.requestID);
+    const recoveredLogs = capture.lines.filter(line => line.reqInfo?.requestID === records[1].reqInfo.requestID);
+    assert.deepEqual(recoveredLogs.map(line => line.level), ['http']);
+  }
+});
+
 test('stream admission rejects clients beyond its fixed bound', async () => {
-  await withServer({}, async baseUrl => {
-    const controllers = [];
-    try {
-      for (let index = 0; index < 32; index += 1) {
-        const controller = new AbortController(); controllers.push(controller);
-        const response = await fetch(baseUrl + '/api/metrics/stream', { signal: controller.signal });
-        assert.equal(response.status, 200);
-        await response.body.getReader().read();
-      }
-      const rejected = await fetch(baseUrl + '/api/metrics/stream');
-      assert.equal(rejected.status, 503);
-      assert.match((await rejected.json()).error, /client limit/);
-    } finally { for (const controller of controllers) controller.abort(); }
-  });
+  const capture = captureStructuredLogs();
+  try {
+    await withServer({ logger: createLogger({ level: 'error' }) }, async baseUrl => {
+      const controllers = [];
+      try {
+        for (let index = 0; index < 32; index += 1) {
+          const controller = new AbortController(); controllers.push(controller);
+          const response = await fetch(baseUrl + '/api/metrics/stream', { signal: controller.signal });
+          assert.equal(response.status, 200);
+          await response.body.getReader().read();
+        }
+        const rejected = await fetch(baseUrl + '/api/metrics/stream');
+        assert.equal(rejected.status, 503);
+        assert.match((await rejected.json()).error, /client limit/);
+      } finally { for (const controller of controllers) controller.abort(); }
+    });
+  } finally { capture.restore(); }
+  const records = capture.lines.filter(line => line.level === 'http');
+  assert.equal(records.length, 0);
+  const applicationRecords = capture.lines.filter(line => line.reqInfo);
+  assert.equal(applicationRecords.length, 1, 'only the rejected stream should produce an application log');
+  const [rejected] = applicationRecords;
+  assert.equal(rejected.level, 'warn');
+  assert.equal(rejected.source, 'services.metricsUi');
+  assert.match(rejected.reqInfo.requestID, /^[0-9a-f-]{36}$/);
+  assert.equal(rejected.meta.statusCode, 503);
 });
 
 test('blocked stream retains only the newest pending snapshot while a healthy stream continues', async () => {

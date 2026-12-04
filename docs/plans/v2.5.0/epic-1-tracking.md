@@ -1,5 +1,15 @@
 # [Epic][v2.5.0] Pillar 1: Improved Telemetry & Reporting
 
+**Managed execution — 2026-11-30:** P1-16/#37 is active from `qcc_prep` at
+`54e5b05`; workers own changes and the primary agent reviews/manages release
+acceptance. See the [R1–R4 execution plan](pillar-1-issues/p1-16.md#implementation-plan--managed-closeout-2026-11-30).
+The latest root coverage run is **1,725 passed / one failed**, 122 files;
+final lint/diff checks pass. The sole new SQLite-full error-masking failure
+awaits the [explicit storage correction decision](pillar-1-validation-runbook.md#storage-fix-awaiting-approval).
+Linux numeric and manual browser evidence remain unavailable; prepared preview
+and Linux continuation do not close them. Latest-chain deployed upgrade,
+operational soak and exact CoreScope provenance remain incomplete.
+
 **Current branch — 2026-11-30:** P1-01–P1-15 deliverables are present in `qcc_prep`; P1-16/#37 remains incomplete. Latest regression failures and v27 upgrade/recovery, operational soak, representative browser/performance and exact downstream CoreScope provenance are release gates. Earlier October runtime/configuration observations below are historical; no live state was inspected in this review.
 
 > **Branch review — 2026-11-30:** [Current status and remaining work](branch-status.md)

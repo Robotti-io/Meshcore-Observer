@@ -23,8 +23,10 @@ for (const [set, clear] of [['setTimeout', 'clearTimeout'], ['setInterval', 'cle
 }
 net.createConnection = () => { throw Error('Fixture attempted a real network connection'); };
 let store, run, radio, closed = false, writeFault = fixture.writeFault ?? false;
+let failedSave = null;
 let contacts = fixture.contact ?? 'direct', answer = fixture.answer ?? 'nonempty', tag = 17;
 const connections = [], writes = [], replies = [], adverts = [], publishTopics = [], localCalls = [];
+const scopeClears = [], zeroHopAdverts = [];
 const regionDeliveries=[],brokerClients=[];
 let publicationOutcome=fixture.publicationOutcome ?? 'success',publicationWriteFault=fixture.publicationWriteFault ?? false;
 const record = value => appendFileSync(ledger, JSON.stringify(value) + '\n');
@@ -46,8 +48,12 @@ mqtt.default.connect=options=>{
   Promise.resolve().then(()=>client.emit('connect'));return client;
 };
 async function pump(ms = 0) {
-  mock.timers.tick(ms);
-  for (let n = 0; n < 48; n++) { await Promise.resolve(); mock.timers.tick(0); }
+  // Let each scheduler turn finish its asynchronous radio ownership before
+  // advancing the next turn; a single ten-second jump masks ready work.
+  do {
+    const step = Math.min(ms, 250); mock.timers.tick(step); ms -= step;
+    for (let n = 0; n < 48; n++) { await Promise.resolve(); mock.timers.tick(0); }
+  } while (ms > 0);
 }
 function feed(bytes, connection = connections.at(-1)) {
   const data = Buffer.from(bytes);
@@ -79,6 +85,16 @@ TCPConnection.prototype.sendFloodAdvert = async () => { adverts.push(Date.now())
 TCPConnection.prototype.sendChannelTextMessage = async (channel, text) => { replies.push({ channel, text }); };
 TCPConnection.prototype.sign = async () => { localCalls.push('sign'); return new Uint8Array(64).fill(7); };
 TCPConnection.prototype.sendToRadioFrame = async function (bytes) {
+  // Scope selection is a local Companion operation. Acknowledge it before
+  // the startup advert or a device-default bot reply may leave the queue.
+  if (bytes[0] === Constants.CommandCodes.SetFloodScope) {
+    if (bytes.length !== 2 || bytes[1] !== 0) throw Error('Fixture only permits device-default scope clearing');
+    scopeClears.push([...bytes]); feed([Constants.ResponseCodes.Ok], this); return;
+  }
+  if (bytes[0] === Constants.CommandCodes.SendSelfAdvert) {
+    if (bytes.length !== 2 || bytes[1] !== Constants.SelfAdvertTypes.ZeroHop) throw Error('Unexpected fixture advert command');
+    zeroHopAdverts.push([...bytes]); feed([Constants.ResponseCodes.Ok], this); return;
+  }
   // Local observer status reads are outside this fixture's region/RF ledger.
   if (bytes[0] === 22 || bytes[0] === 56) { feed([1, 1], this); return; }
   const write = { at: Date.now(), generation: connections.indexOf(this) + 1, bytes: [...bytes] };
@@ -114,7 +130,10 @@ MetricsStore.prototype.reserveRegionPoll = function (input) {
 const originalComplete = MetricsStore.prototype.completeRegionPoll;
 MetricsStore.prototype.completeRegionPoll = function (input) {
   crash('before-completion');
-  if (writeFault) throw Error('Private fixture failure must not enter logs');
+  if (writeFault) {
+    failedSave = { observedAt: input.result.answer?.observedAt ?? null, completedAt: input.result.outcome.completedAt };
+    throw Error('Private fixture failure must not enter logs');
+  }
   const result = originalComplete.call(this, input); if (result.completed) crash('after-completion'); return result;
 };
 const originalResolution=MetricsStore.prototype.resolveRegionPublication;
@@ -134,7 +153,7 @@ MetricsStore.prototype.close = function () {
 const range = { start: 0, end: Number.MAX_SAFE_INTEGER };
 function snapshot() {
   return { now: Date.now(), runId: run.runId, radio: radio.getConnectionSnapshot(), writes, replies, adverts,
-    publishTopics, localCalls,regionDeliveries, runs: store.queryObserverRuns(range),
+    publishTopics, localCalls, scopeClears, zeroHopAdverts, failedSave, regionDeliveries, runs: store.queryObserverRuns(range),
     state: store.getRegionPollState({ observerPublicKey, targetPublicKey }),
     latest: store.getRegionLatest({ observerPublicKey, targetPublicKey, now: Date.now(), windowMs: 72 * 3600000 }),
     outcomes: store.queryRegionOutcomes(range), answers: store.queryRegionAnswers(range),

@@ -76,6 +76,13 @@ Recommended second main delivery pillar. Targeting can start without all telemet
 
 ## Planning status and approval boundaries
 
+Managed execution on 2026-11-30 repaired obsolete scope-restoration fixtures
+and no-op radio guards while preserving the later persistent-scope direction.
+Combined bot/preview tests pass 315/315 and the current full run has only a
+separate new SQLite-full error-masking failure. P3-08 remains partial for
+hardware, uncertain-session and full combined-workload acceptance; the fixture
+mismatch is no longer an open defect.
+
 This parent remains incomplete. P3-01–P3-07 are delivered in the branch; checkboxes describe repository deliverables and do not assert GitHub closure. P3-08–P3-10 and P3-13 are partial; P3-11/P3-12/P3-14 remain incomplete. The [branch assessment](branch-status.md#pillar-3-child-assessment) records source/test evidence, current regressions and policy differences. No new protected-boundary implementation or live operation is approved by this reconciliation.
 
 Implement one approved child task at a time. Follow AGENTS.md: JavaScript ES modules, centralized strict AJV schemas, centralized configuration and structured logging, existing seams, and always-on MetricsStore ownership. Concrete authentication, storage, public API/MQTT, dependency, logging-contract, CSP, and deployment changes need explicit approval in the applicable implementation plan.

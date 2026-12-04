@@ -6,13 +6,16 @@ function captureConsole() {
   const lines = [];
   const originalLog = console.log;
   const originalError = console.error;
+  const originalDebug = console.debug;
   console.log = (line) => lines.push(line);
   console.error = (line) => lines.push(line);
+  console.debug = (line) => lines.push(line);
   return {
     lines,
     restore: () => {
       console.log = originalLog;
       console.error = originalError;
+      console.debug = originalDebug;
     }
   };
 }
@@ -91,27 +94,51 @@ test('includes stable source and omits meta when none is given', () => {
   assert.ok(entry.timestamp);
 });
 
-test('request records and linked application events survive the level filter without leaking into standalone logs', () => {
+test.each(['debug', 'info', 'warn', 'error', undefined])('HTTP records honor the %s threshold while linked application events remain visible', (level) => {
   const capture = captureConsole();
   const reqInfo = { requestID: '12345678-1234-4567-89ab-123456789abc', hostname: 'observer',
     path: '/api/metrics', method: 'GET', requestTime: '2026-11-01T12:00:00.000Z' };
   try {
-    const logger = createLogger({ level: 'error' });
+    const request = createLogger({ level }).forRequest(reqInfo);
+    request.http('services.metricsUi');
+    request.info('services.metricsUi', 'request completed');
+  } finally {
+    capture.restore();
+  }
+  const entries = capture.lines.map(line => JSON.parse(line));
+  const expectedLevels = level === 'debug' ? ['http', 'info'] : ['info'];
+  assert.deepEqual(entries.map(entry => entry.level), expectedLevels);
+  for (const entry of entries) {
+    assert.equal(entry.source, 'services.metricsUi');
+    assert.deepEqual(entry.reqInfo, reqInfo);
+  }
+});
+
+test.each(['warn', 'error'])('linked application events survive the %s filter without leaking into standalone logs', (level) => {
+  const capture = captureConsole();
+  const reqInfo = { requestID: '12345678-1234-4567-89ab-123456789abc', hostname: 'observer',
+    path: '/api/metrics', method: 'GET', requestTime: '2026-11-01T12:00:00.000Z' };
+  try {
+    const logger = createLogger({ level });
     const request = logger.forRequest(reqInfo);
     reqInfo.hostname = 'changed-after-validation';
     request.http('services.metricsUi');
     request.debug('services.metricsUi', 'optional detail');
     request.info('services.metricsUi', 'request completed', { password: 'never-log-me' });
+    request.warn('services.metricsUi', 'request warning');
+    request.error('services.metricsUi', 'request failure');
+    logger.info('app.bootstrap', 'filtered standalone event');
     logger.error('app.bootstrap', 'standalone event');
   } finally {
     capture.restore();
   }
   const entries = capture.lines.map(line => JSON.parse(line));
-  assert.deepEqual(entries.map(entry => entry.level), ['http', 'info', 'error']);
+  assert.deepEqual(entries.map(entry => entry.level), ['info', 'warn', 'error', 'error']);
   assert.equal(entries[0].reqInfo.hostname, 'observer');
+  assert.equal(entries[0].meta.password, '[REDACTED]');
   assert.deepEqual(entries[1].reqInfo, entries[0].reqInfo);
-  assert.equal(entries[1].meta.password, '[REDACTED]');
-  assert.equal('reqInfo' in entries[2], false);
+  assert.deepEqual(entries[2].reqInfo, entries[0].reqInfo);
+  assert.equal('reqInfo' in entries[3], false);
   assert.equal(capture.lines.some(line => line.includes('never-log-me')), false);
 });
 

@@ -74,7 +74,9 @@ function buildGrpTxtFrame({ channelKey, hops = [], text, routeType = RouteType.F
 
 function fakeRadioManager({ companionIdentity = null } = {}) {
   const emitter = new EventEmitter();
+  // Keep accepted send evidence separate from scope-only radio operations.
   const commandCalls = [];
+  const operations = [];
   const invalidations = [];
   const controller = new AbortController();
   let generation = 1;
@@ -83,14 +85,17 @@ function fakeRadioManager({ companionIdentity = null } = {}) {
   const connection = {
     getChannels: async () => [{ channelIdx: 0, name: '', secret: Buffer.alloc(16) }],
     setChannel: async () => {},
-    setFloodScope: async (key) => commandCalls.push({ action: 'set-scope', key: Buffer.from(key) }),
-    clearFloodScope: async () => commandCalls.push({ action: 'clear-scope' }),
+    setFloodScope: async (key) => operations.push({ action: 'set-scope', key: Buffer.from(key) }),
+    clearFloodScope: async () => operations.push({ action: 'clear-scope' }),
     sendChannelTextMessage: async (channelIdx, message) => {
-      commandCalls.push({ action: 'send', channelIdx, message });
+      const send = { action: 'send', channelIdx, message };
+      commandCalls.push(send);
+      operations.push(send);
     }
   };
   return {
     commandCalls,
+    operations,
     invalidations,
     connection,
     on: (event, handler) => emitter.on(event, handler),
@@ -248,6 +253,7 @@ test('a sender-prefixed configured response suppresses its pending request throu
     await flush();
     assert.equal(store.getReplyById(id).status, 'suppressed');
     assert.equal(radioManager.commandCalls.length, 0);
+    assert.equal(radioManager.operations.length, 0, 'rejected or undispatched work must not mutate radio scope');
   } finally {
     bot.stop();
     store.close();
@@ -299,6 +305,7 @@ test('requires a matching leading Companion target only for opted-in commands', 
   radioManager.emitPacket(buildGrpTxtFrame({ channelKey, hops: ['aa'], text: 'Jeymz: @[Other Bot] !echo' }));
   await flush();
   assert.equal(radioManager.commandCalls.length, 0);
+  assert.equal(radioManager.operations.length, 0, 'rejected or undispatched work must not mutate radio scope');
 
   radioManager.emitPacket(buildGrpTxtFrame({ channelKey, hops: ['aa'], text: 'Jeymz: @[Mesh Bot]   !echo' }));
   await flush();
@@ -314,6 +321,7 @@ test('a target for another bot suppresses even an otherwise untagged legacy comm
   radioManager.emitPacket(buildGrpTxtFrame({ channelKey, hops: ['aa'], text: 'Jeymz: @[Other Bot] !echo' }));
   await flush();
   assert.equal(radioManager.commandCalls.length, 0);
+  assert.equal(radioManager.operations.length, 0, 'rejected or undispatched work must not mutate radio scope');
 });
 
 test('a target-required command fails closed when the current Companion identity is unavailable', async () => {
@@ -328,6 +336,7 @@ test('a target-required command fails closed when the current Companion identity
   radioManager.emitPacket(buildGrpTxtFrame({ channelKey, hops: ['aa'], text: 'Jeymz: @[Mesh Bot] !echo' }));
   await flush();
   assert.equal(radioManager.commandCalls.length, 0);
+  assert.equal(radioManager.operations.length, 0, 'rejected or undispatched work must not mutate radio scope');
 });
 
 test('target matching uses NFC normalization, exact case, and literal name comparison', async () => {
@@ -356,6 +365,7 @@ test('malformed leading target selectors fail closed', async () => {
   }
   await flush();
   assert.equal(radioManager.commandCalls.length, 0);
+  assert.equal(radioManager.operations.length, 0, 'rejected or undispatched work must not mutate radio scope');
 });
 
 test('targeted command arguments are passed to the existing handler parser unchanged', async () => {
@@ -381,41 +391,103 @@ test('a configured region candidate scopes a reply when the command packet match
   radioManager.emitPacket(buildGrpTxtFrame({ channelKey: deriveHashtagChannelKey('#echo'), hops: ['aa'],
     text: 'Jeymz: !echo', regionScope: 'Oki' }));
   await flush();
-  assert.deepEqual(radioManager.commandCalls.map(call => call.action), ['set-scope', 'send', 'clear-scope']);
-  assert.deepEqual(radioManager.commandCalls[0].key, deriveRegionTransportKey('Oki'));
-  assert.notDeepEqual(radioManager.commandCalls[0].key, deriveRegionTransportKey('oki'));
-  assert.equal(radioManager.commandCalls[1].channelIdx, 0);
+  assert.deepEqual(radioManager.operations.map(call => call.action), ['set-scope', 'send']);
+  assert.deepEqual(radioManager.operations[0].key, deriveRegionTransportKey('Oki'));
+  assert.notDeepEqual(radioManager.operations[0].key, deriveRegionTransportKey('oki'));
+  assert.equal(radioManager.commandCalls[0].channelIdx, 0);
 });
 
-for (const failure of ['set', 'send', 'restore', 'send-and-restore']) test(`scoped reply ${failure} failure restores scope or retires the captured connection`, async () => {
+test('consecutive same-region, different-region and device-default replies replace the previous session scope before sending', async () => {
+  const radioManager = fakeRadioManager();
+  const bot = new ChannelBot({ radioManager, botConfig: baseBotConfig(), logger: silentLogger() });
+  await startAndConnect(bot, radioManager);
+  let activeScope = null;
+  const sentScopes = [];
+  const setScope = radioManager.connection.setFloodScope;
+  const clearScope = radioManager.connection.clearFloodScope;
+  const send = radioManager.connection.sendChannelTextMessage;
+  radioManager.connection.setFloodScope = async key => {
+    await setScope(key);
+    activeScope = Buffer.from(key).toString('hex');
+  };
+  radioManager.connection.clearFloodScope = async () => {
+    await clearScope();
+    activeScope = null;
+  };
+  radioManager.connection.sendChannelTextMessage = async (...args) => {
+    sentScopes.push(activeScope);
+    await send(...args);
+  };
+
+  for (const regionScope of ['Oki', 'Oki', 'Other', null]) {
+    await bot.sendQueuedReply({ trigger: '!echo', sender: 'Fixture', hopCount: 1,
+      path: 'AA', hash: 'deadbeef', regionScope,
+      handlerStateJson: JSON.stringify({ kind: 'exact', version: 1, data: {} }) });
+    assert.equal(activeScope, regionScope ? deriveRegionTransportKey(regionScope).toString('hex') : null);
+  }
+
+  const okiScope = deriveRegionTransportKey('Oki').toString('hex');
+  const otherScope = deriveRegionTransportKey('Other').toString('hex');
+  assert.deepEqual(sentScopes, [okiScope, okiScope, otherScope, null]);
+  assert.deepEqual(radioManager.operations.map(call => call.action), [
+    'set-scope', 'send', 'set-scope', 'send', 'set-scope', 'send', 'clear-scope', 'send'
+  ]);
+  assert.equal(bot.getRepliesSent(), 4);
+  bot.stop();
+});
+
+test('a Companion-accepted send remains sent when the connection generation changes immediately afterward', async () => {
+  const radioManager = fakeRadioManager();
+  const logger = silentLogger();
+  const bot = new ChannelBot({ radioManager, botConfig: baseBotConfig(), logger });
+  await startAndConnect(bot, radioManager);
+  const send = radioManager.connection.sendChannelTextMessage;
+  radioManager.connection.sendChannelTextMessage = async (...args) => {
+    await send(...args);
+    radioManager.getConnectionSnapshot = () => ({ generation: 2, ready: true, observerPublicKey: null });
+  };
+
+  await bot.sendQueuedReply({ trigger: '!echo', sender: 'Fixture', hopCount: 1,
+    path: 'AA', hash: 'deadbeef', regionScope: 'Oki',
+    handlerStateJson: JSON.stringify({ kind: 'exact', version: 1, data: {} }) });
+
+  assert.equal(bot.getRepliesSent(), 1);
+  assert.deepEqual(radioManager.operations.map(call => call.action), ['set-scope', 'send']);
+  assert.equal(radioManager.invalidations.length, 0);
+  assert.ok(logger.calls.warn.some(call => call.message.includes('accepted a channel reply')));
+  bot.stop();
+});
+
+for (const { failure, expectedError, expectedEvents } of [
+  { failure: 'set', expectedError: /could not apply/, expectedEvents: ['set', 'clear'] },
+  { failure: 'set-and-clear', expectedError: /Could not clear/, expectedEvents: ['set', 'clear', 'retire'] },
+  { failure: 'send', expectedError: /send failed/, expectedEvents: ['set', 'send'] }
+]) test(`scoped reply ${failure} failure never sends with an unapproved scope or retries a send`, async () => {
   const radioManager = fakeRadioManager();
   const bot = new ChannelBot({ radioManager, botConfig: baseBotConfig({ regionScope: 'Oki' }), logger: silentLogger() });
   await startAndConnect(bot, radioManager);
   const events = [];
   radioManager.connection.setFloodScope = async () => {
-    events.push('set'); if (failure === 'set') throw new Error('scope setup failed');
+    events.push('set');
+    if (failure.startsWith('set')) throw new Error('scope setup failed');
   };
   radioManager.connection.sendChannelTextMessage = async () => {
-    events.push('send'); if (failure.includes('send')) throw new Error('send failed');
+    events.push('send');
+    if (failure === 'send') throw new Error('send failed');
   };
   radioManager.connection.clearFloodScope = async () => {
-    events.push('restore'); if (failure.includes('restore')) throw new Error('restore failed');
+    events.push('clear');
+    if (failure === 'set-and-clear') throw new Error('clear failed');
   };
   radioManager.invalidateConnection = async input => {
-    events.push('retire'); assert.deepEqual(input, { generation: 1, reason: 'scope-restore-failed' });
+    events.push('retire'); assert.deepEqual(input, { generation: 1, reason: 'scope-clear-failed' });
   };
   const dispatch = bot.sendQueuedReply({ trigger: '!echo', sender: 'Fixture', hopCount: 1,
     path: 'AA', hash: 'deadbeef', regionScope: 'Oki',
     handlerStateJson: JSON.stringify({ kind: 'exact', version: 1, data: {} }) });
-  if (failure === 'restore') {
-    await dispatch;
-  } else {
-    await assert.rejects(dispatch,
-      failure.includes('restore') ? /Could not restore/ : failure === 'set' ? /could not apply/ : /send failed/);
-  }
-  assert.deepEqual(events, ['set', ...(failure === 'set' ? [] : ['send']), 'restore',
-    ...(failure.includes('restore') ? ['retire'] : [])]);
-  assert.equal(bot.getRepliesSent(), failure === 'restore' ? 1 : 0);
+  await assert.rejects(dispatch, expectedError);
+  assert.deepEqual(events, expectedEvents);
+  assert.equal(bot.getRepliesSent(), 0);
   bot.stop();
 });
 
@@ -439,31 +511,32 @@ test('scoped send acknowledgement timeout retires the connection and does not re
     logger: silentLogger(), scopeCommandTimeoutMs: 10 });
   await startAndConnect(bot, radioManager);
   radioManager.connection.sendChannelTextMessage = async () => {
-    radioManager.commandCalls.push({ action: 'send' });
+    radioManager.operations.push({ action: 'send' });
     return new Promise(() => {});
   };
   await assert.rejects(bot.sendQueuedReply({ trigger: '!echo', sender: 'Fixture', hopCount: 1,
     path: 'AA', hash: 'deadbeef', regionScope: 'Oki',
     handlerStateJson: JSON.stringify({ kind: 'exact', version: 1, data: {} }) }), /did not acknowledge the scope send/);
   assert.deepEqual(radioManager.invalidations, [{ generation: 1, reason: 'scope-command-timeout' }]);
-  assert.deepEqual(radioManager.commandCalls.map((call) => call.action), ['set-scope', 'send']);
+  assert.deepEqual(radioManager.operations.map((call) => call.action), ['set-scope', 'send']);
   bot.stop();
 });
 
-test('scope restoration acknowledgement timeout retires the connection but preserves accepted send outcome', async () => {
-  const logger = silentLogger();
+test('device-default clear acknowledgement timeout retires the connection before sending', async () => {
   const radioManager = fakeRadioManager();
-  const bot = new ChannelBot({ radioManager, botConfig: baseBotConfig({ regionScope: 'Oki' }),
-    logger, scopeCommandTimeoutMs: 10 });
+  const bot = new ChannelBot({ radioManager, botConfig: baseBotConfig(),
+    logger: silentLogger(), scopeCommandTimeoutMs: 10 });
   await startAndConnect(bot, radioManager);
-  radioManager.connection.clearFloodScope = async () => new Promise(() => {});
-  await bot.sendQueuedReply({ trigger: '!echo', sender: 'Fixture', hopCount: 1,
-    path: 'AA', hash: 'deadbeef', regionScope: 'Oki',
-    handlerStateJson: JSON.stringify({ kind: 'exact', version: 1, data: {} }) });
+  radioManager.connection.clearFloodScope = async () => {
+    radioManager.operations.push({ action: 'clear-scope' });
+    return new Promise(() => {});
+  };
+  await assert.rejects(bot.sendQueuedReply({ trigger: '!echo', sender: 'Fixture', hopCount: 1,
+    path: 'AA', hash: 'deadbeef',
+    handlerStateJson: JSON.stringify({ kind: 'exact', version: 1, data: {} }) }), /did not acknowledge the scope clear/);
   assert.deepEqual(radioManager.invalidations, [{ generation: 1, reason: 'scope-command-timeout' }]);
-  assert.deepEqual(radioManager.commandCalls.map((call) => call.action), ['set-scope', 'send']);
-  assert.equal(bot.getRepliesSent(), 1);
-  assert.ok(logger.calls.error.some((call) => call.meta.reason === 'scope-restore-failed'));
+  assert.deepEqual(radioManager.operations.map((call) => call.action), ['clear-scope']);
+  assert.equal(bot.getRepliesSent(), 0);
   bot.stop();
 });
 
@@ -494,7 +567,7 @@ test('scope apply acknowledgement from a retired generation cannot proceed to se
   bot.stop();
 });
 
-test('next radio command waits until scope restoration completes', async () => {
+test('next radio command waits until scope application and send complete', async () => {
   const radioManager = fakeRadioManager();
   const bot = new ChannelBot({ radioManager, botConfig: baseBotConfig({ regionScope: 'Oki' }), logger: silentLogger() });
   await startAndConnect(bot, radioManager);
@@ -502,11 +575,21 @@ test('next radio command waits until scope restoration completes', async () => {
   let scopeStarted;
   const enteredScope = new Promise((resolve) => { scopeStarted = resolve; });
   const scopeGate = new Promise((resolve) => { releaseScope = resolve; });
+  let releaseSend;
+  let sendStarted;
+  const enteredSend = new Promise(resolve => { sendStarted = resolve; });
+  const sendGate = new Promise(resolve => { releaseSend = resolve; });
   const setScope = radioManager.connection.setFloodScope;
   radioManager.connection.setFloodScope = async (key) => {
     await setScope(key);
     scopeStarted();
     await scopeGate;
+  };
+  const send = radioManager.connection.sendChannelTextMessage;
+  radioManager.connection.sendChannelTextMessage = async (...args) => {
+    await send(...args);
+    sendStarted();
+    await sendGate;
   };
 
   const reply = bot.sendQueuedReply({ trigger: '!echo', sender: 'Fixture', hopCount: 1,
@@ -516,14 +599,18 @@ test('next radio command waits until scope restoration completes', async () => {
   let ordinaryCommandStarted = false;
   const ordinaryCommand = radioManager.runCommand(async () => {
     ordinaryCommandStarted = true;
-    radioManager.commandCalls.push({ action: 'ordinary-command' });
+    radioManager.operations.push({ action: 'ordinary-command' });
   });
   await flush();
   assert.equal(ordinaryCommandStarted, false);
   releaseScope();
+  await enteredSend;
+  await flush();
+  assert.equal(ordinaryCommandStarted, false, 'radio ownership must also cover the pending send acknowledgement');
+  releaseSend();
   await Promise.all([reply, ordinaryCommand]);
-  assert.deepEqual(radioManager.commandCalls.map((call) => call.action), [
-    'set-scope', 'send', 'clear-scope', 'ordinary-command'
+  assert.deepEqual(radioManager.operations.map((call) => call.action), [
+    'set-scope', 'send', 'ordinary-command'
   ]);
   bot.stop();
 });
@@ -539,6 +626,8 @@ test('does not reply to a non-trigger message, and logs why at debug level', asy
   await flush();
 
   assert.equal(radioManager.commandCalls.length, 0);
+
+  assert.equal(radioManager.operations.length, 0, 'rejected or undispatched work must not mutate radio scope');
   const diagnostic = logger.calls.debug.find((call) => call.message.includes('did not match any configured trigger'));
   assert.ok(diagnostic, 'expected a diagnostic debug log explaining the non-match');
   assert.equal(diagnostic.meta.sender, 'Jeymz');
@@ -556,6 +645,8 @@ test('does not reply when a trigger word appears as a substring, only on an exac
   await flush();
 
   assert.equal(radioManager.commandCalls.length, 0);
+
+  assert.equal(radioManager.operations.length, 0, 'rejected or undispatched work must not mutate radio scope');
 });
 
 test('accepted usage excludes ineligible packets and repeated RF copies, preserving name and absent identity', async () => {
@@ -602,6 +693,8 @@ test('does not reply when the hop count is below the configured minimum, and log
   await flush();
 
   assert.equal(radioManager.commandCalls.length, 0);
+
+  assert.equal(radioManager.operations.length, 0, 'rejected or undispatched work must not mutate radio scope');
   const diagnostic = logger.calls.debug.find((call) => call.message.includes('below the configured minimum'));
   assert.ok(diagnostic);
   assert.equal(diagnostic.meta.hopCount, 1);
@@ -619,6 +712,8 @@ test('ignores a trigger message on a different channel, and logs the channel-has
   await flush();
 
   assert.equal(radioManager.commandCalls.length, 0);
+
+  assert.equal(radioManager.operations.length, 0, 'rejected or undispatched work must not mutate radio scope');
   const diagnostic = logger.calls.debug.find((call) => call.message.includes('different channel'));
   assert.ok(diagnostic);
   assert.notEqual(diagnostic.meta.packetChannelHash, diagnostic.meta.expectedChannelHash);
@@ -654,6 +749,8 @@ test('logs a diagnostic when a GRP_TXT on the right channel fails to decrypt (wr
   await flush();
 
   assert.equal(radioManager.commandCalls.length, 0);
+
+  assert.equal(radioManager.operations.length, 0, 'rejected or undispatched work must not mutate radio scope');
   const diagnostic = logger.calls.debug.find((call) => call.message.includes('failed to decrypt'));
   assert.ok(diagnostic, 'expected a diagnostic debug log for the decrypt failure');
 });
@@ -690,6 +787,7 @@ test('a later, better-routed delivery of the same message still replies after an
   radioManager.emitPacket(direct);
   await flush();
   assert.equal(radioManager.commandCalls.length, 0, 'the 0-hop delivery must not reply under minHops:1');
+  assert.equal(radioManager.operations.length, 0, 'rejected or undispatched work must not mutate radio scope');
 
   radioManager.emitPacket(relayed);
   await flush();
@@ -711,6 +809,8 @@ test('ignores packets that arrive before the channel is ready', async () => {
   await flush();
 
   assert.equal(radioManager.commandCalls.length, 0);
+
+  assert.equal(radioManager.operations.length, 0, 'rejected or undispatched work must not mutate radio scope');
 });
 
 test('logs a warning and does not throw when sending the reply fails', async () => {
@@ -826,6 +926,7 @@ test('enqueues a plain-data reply (not a callback) into the shared replyQueue ra
   assert.equal(item.path, 'AA➡️BB➡️CC');
   assert.match(item.hash, /^[0-9a-f]{16}$/);
   assert.equal(radioManager.commandCalls.length, 0, 'must not send until something actually dispatches the item');
+  assert.equal(radioManager.operations.length, 0, 'rejected or undispatched work must not mutate radio scope');
 
   // Simulate the queue's dispatcher later deciding it's a quiet window
   // (see reply-dispatcher.js - this is what it calls under the hood).
@@ -846,6 +947,7 @@ test('explicit unscoped reply policy fails closed when Companion cannot enforce 
       fallback: { mode: 'region', region: 'Backup' }, maxAttempts: 1 }
   }), /Explicit unscoped replies are not supported/);
   assert.equal(radioManager.commandCalls.some((call) => call.action === 'send'), false);
+  assert.equal(radioManager.operations.length, 0, 'unsupported unscoped policy must not mutate radio scope');
   bot.stop();
 });
 
@@ -901,7 +1003,27 @@ test('invalid queued handler state fails dispatch before any radio send', async 
     /invalid/
   );
   assert.equal(radioManager.commandCalls.length, 0);
+  assert.equal(radioManager.operations.length, 0, 'rejected or undispatched work must not mutate radio scope');
   bot.stop();
+});
+
+test('pending retired conference handler states cannot transmit after upgrade', async () => {
+  const radioManager = fakeRadioManager();
+  const bot = new ChannelBot({ radioManager, botConfig: baseBotConfig(), logger: silentLogger() });
+  await startAndConnect(bot, radioManager);
+  try {
+    for (const kind of ['onboarding', 'discovery', 'hint']) {
+      await assert.rejects(bot.sendQueuedReply({
+        trigger: '!echo', sender: 'User', hopCount: 1, path: 'AA', hash: 'deadbeef',
+        handlerStateJson: JSON.stringify({ kind, version: 1, data: {} })
+      }), /invalid/);
+    }
+    await assert.rejects(bot.sendQueuedReply({ trigger: '__qcc_onboarding__' }), /no configured command/);
+    assert.equal(radioManager.commandCalls.length, 0);
+    assert.equal(radioManager.operations.length, 0);
+  } finally {
+    bot.stop();
+  }
 });
 
 test('replies immediately when no replyQueue is injected (the default, immediate-send queue)', async () => {
@@ -1022,6 +1144,8 @@ test('stop() unsubscribes from radio events, so a packet arriving afterward is i
   await flush();
 
   assert.equal(radioManager.commandCalls.length, 0);
+
+  assert.equal(radioManager.operations.length, 0, 'rejected or undispatched work must not mutate radio scope');
   assert.equal(radioManager.listenerCount('radio.connected'), 0);
   assert.equal(radioManager.listenerCount('radio.packet'), 0);
 });
@@ -1376,6 +1500,7 @@ test('prefixless decrypted commands are rejected while senderless bot replies st
   radioManager.emitPacket(buildGrpTxtFrame({ channelKey, hops: ['aa'], text: '!echo' }));
   await flush();
   assert.equal(radioManager.commandCalls.length, 0);
+  assert.equal(radioManager.operations.length, 0, 'rejected or undispatched work must not mutate radio scope');
 
   radioManager.emitPacket(buildGrpTxtFrame({ channelKey, hops: ['bb'], text: 'Jeymz: !echo' }));
   await flush();
@@ -1491,6 +1616,8 @@ test('lookup action failures propagate through queued dispatch without sending a
   await flush();
 
   assert.equal(radioManager.commandCalls.length, 0);
+
+  assert.equal(radioManager.operations.length, 0, 'rejected or undispatched work must not mutate radio scope');
   assert.ok(logger.calls.warn.some((call) => call.message === 'failed to send reply'));
   bot.stop();
 });
@@ -1531,6 +1658,8 @@ test('!lookup still respects the configured minimum hop count', async () => {
   await flush();
 
   assert.equal(radioManager.commandCalls.length, 0);
+
+  assert.equal(radioManager.operations.length, 0, 'rejected or undispatched work must not mutate radio scope');
 });
 
 // --- Repeat-check (did our own reply get rebroadcast?) ----------------
@@ -1805,33 +1934,4 @@ test('a !stats command on one bot does not affect an unrelated exact command on 
 
   assert.equal(radioManager.commandCalls[0].message, 'pong Jeymz');
   assert.equal(statsReporter.summarizeCalls.length, 0);
-});
-
-test('routes a first-time sender to the advert prompt through the shared quiet-air reply queue', async () => {
-  const radioManager = fakeRadioManager();
-  const replyQueue = fakeReplyQueue();
-  const onboarding = {
-    advertiseMessage: 'Send an advert, then DM me.',
-    dmMessage: 'DM me to start.',
-    ambiguousMessage: 'Use a unique advert name.'
-  };
-  const bot = new ChannelBot({
-    radioManager,
-    replyQueue,
-    store: { getDirectChallengeProgress: () => null },
-    lookupContactByAdvertisedName: async () => ({ status: 'not-found' }),
-    botConfig: baseBotConfig({ channel: '#thetomb', minHops: 0, onboarding }),
-    logger: silentLogger()
-  });
-  await startAndConnect(bot, radioManager);
-
-  const channelKey = deriveHashtagChannelKey('#thetomb');
-  radioManager.emitPacket(buildGrpTxtFrame({ channelKey, hops: [], text: 'QCC-Player: hello' }));
-  await flush();
-
-  assert.equal(replyQueue.enqueued.length, 1);
-  assert.equal(replyQueue.enqueued[0].channel, null, 'internal onboarding notices are not command discoveries');
-  assert.equal(replyQueue.enqueued[0].trigger, '__qcc_onboarding__');
-  await bot.sendQueuedReply(replyQueue.enqueued[0]);
-  assert.equal(radioManager.commandCalls[0].message, 'Send an advert, then DM me.');
 });
